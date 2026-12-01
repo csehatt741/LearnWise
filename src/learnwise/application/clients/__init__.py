@@ -7,12 +7,14 @@ from learnwise.application.clients.llm import (
     LlmError,
     LlmInvalidOutputError,
     LlmPermanentError,
+    LLMProvider,
     LlmTransientError,
 )
 
 __all__ = [
     "IdempotencyStore",
     "LLMClient",
+    "LLMProvider",
     "LlmError",
     "LlmInvalidOutputError",
     "LlmPermanentError",

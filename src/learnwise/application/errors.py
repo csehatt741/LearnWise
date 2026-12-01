@@ -1,4 +1,4 @@
-from learnwise.application.clients.llm import LlmError
+from learnwise.application.clients.llm.errors import LlmError
 
 
 class ApplicationError(Exception):

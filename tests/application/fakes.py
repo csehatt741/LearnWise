@@ -2,27 +2,39 @@
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
-from learnwise.domain import Classification, PromptVersion, Sample
+from learnwise.domain import PromptVersion, Sample
 
 HANG = object()
-"""Classifier outcome that never completes (to exercise timeouts)."""
+"""Provider outcome that never completes (to exercise timeouts)."""
 
 
-class ScriptedClassifier:
-    """Returns (or raises) the scripted outcomes in order, one per call."""
+@dataclass(frozen=True)
+class ProviderCall:
+    system_prompt: str
+    user_prompt: str
+    json_schema: dict[str, Any]
+
+
+class ScriptedProvider:
+    """LLMProvider fake: returns the scripted raw replies (or raises the
+    scripted exceptions) in order, one per call."""
 
     def __init__(
         self,
-        outcomes: list[Classification | Exception | object],
+        outcomes: list[str | Exception | object],
         on_call: Callable[[], None] | None = None,
     ) -> None:
         self._outcomes = list(outcomes)
         self._on_call = on_call
-        self.calls: list[tuple[str, str]] = []
+        self.calls: list[ProviderCall] = []
 
-    async def classify(self, instructions: str, message: str) -> Classification:
-        self.calls.append((instructions, message))
+    async def generate_structured(
+        self, *, system_prompt: str, user_prompt: str, json_schema: dict[str, Any]
+    ) -> str:
+        self.calls.append(ProviderCall(system_prompt, user_prompt, json_schema))
         if self._on_call is not None:
             self._on_call()
         outcome = self._outcomes.pop(0)
@@ -30,7 +42,7 @@ class ScriptedClassifier:
             await asyncio.Event().wait()
         if isinstance(outcome, Exception):
             raise outcome
-        assert isinstance(outcome, Classification)
+        assert isinstance(outcome, str)
         return outcome
 
 

@@ -12,6 +12,7 @@ from learnwise.application.clients.llm import (
 )
 from learnwise.application.errors import ClassificationFailed, IdempotencyConflict, NoActivePrompt
 from learnwise.application.retry import RetryPolicy, retry
+from learnwise.application.schemas import ClassificationOutput
 from learnwise.domain import Classification, PromptRepository, Sample, SampleRepository
 
 
@@ -71,12 +72,15 @@ class ProcessMessageService:
 
     async def _classify(self, instructions: str, message: str) -> Classification:
         try:
-            return await retry(
-                lambda: self._llm_client.classify(instructions, message),
+            output = await retry(
+                lambda: self._llm_client.generate(
+                    system_prompt=instructions, user_prompt=message, output_type=ClassificationOutput
+                ),
                 self._retry_policy,
                 is_retryable=_is_retryable,
                 sleep=self._sleep,
             )
+            return output.to_domain()
         except LlmError as exc:
             raise ClassificationFailed(exc) from exc
         except TimeoutError as exc:
