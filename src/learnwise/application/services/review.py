@@ -1,11 +1,12 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
 
+from learnwise.application.clients.job_scheduler import JobScheduler
 from learnwise.application.clients.llm import (
     LLMClient,
     LlmError,
@@ -32,6 +33,7 @@ from learnwise.domain import (
     PromptVersion,
     Review,
     ReviewRepository,
+    ReviewStage,
     ReviewStatus,
     Sample,
     SampleRepository,
@@ -54,11 +56,14 @@ class ReviewSettings:
 
 
 class ReviewService:
-    """Starts reviews and works through them in the background.
+    """Runs reviews as a staged workflow (start -> judge -> propose -> evaluate ->
+    decide), each stage a separate background job.
 
-    `request_review` only queues; `run_pending` (called by the worker) does the
-    work. Every step saves its result before the next one starts and is safe to
-    repeat, so a review interrupted by a crash resumes where it stopped.
+    `request_review` saves a queued review and schedules its first stage. Each
+    `run_stage` job saves its result together with the next stage, then schedules
+    that stage. Because the next stage is saved before it is scheduled, a job lost
+    in a crash is rescheduled by `recover`, and every stage is safe to repeat.
+    A review that fails is compensated: its undecided candidate is rejected.
     """
 
     def __init__(
@@ -69,6 +74,7 @@ class ReviewService:
         reviews_repository: ReviewRepository,
         judge_client: LLMClient,
         classifier_client: LLMClient,
+        scheduler: JobScheduler,
         settings: ReviewSettings = ReviewSettings(),
     ) -> None:
         self._evaluation = evaluation_service
@@ -77,8 +83,16 @@ class ReviewService:
         self._reviews = reviews_repository
         self._judge_client = judge_client
         self._classifier_client = classifier_client
+        self._scheduler = scheduler
         self._settings = settings
         self._request_lock = asyncio.Lock()
+        self._stages: dict[ReviewStage, Callable[[Review], Awaitable[None]]] = {
+            ReviewStage.START: self._start,
+            ReviewStage.JUDGE: self._judge,
+            ReviewStage.PROPOSE: self._propose,
+            ReviewStage.EVALUATE: self._evaluate,
+            ReviewStage.DECIDE: self._decide,
+        }
 
     async def request_review(self) -> Review:
         """Queue a review and return at once. If a review is already queued or
@@ -90,57 +104,54 @@ class ReviewService:
             else:
                 review = Review(id=uuid4(), created_at=datetime.now(UTC))
                 await self._reviews.add(review)
+                self._scheduler.schedule_review(review)
         return review
 
-    async def run_pending(self) -> None:
-        """Work through every queued or interrupted review, oldest first."""
+    async def recover(self) -> None:
+        """Reschedule every unfinished review from its saved stage; call at startup.
+
+        A review that was running was interrupted (e.g. by a crash), which counts
+        as an attempt; one interrupted too often is failed instead of retried.
+        """
         for review in await self._reviews.list_unfinished():
-            await self._run(review)
-
-    # --- one review -------------------------------------------------------
-
-    async def _run(self, review: Review) -> None:
-        if review.status is ReviewStatus.QUEUED:
-            await self._start(review)
-        else:
-            review.resume()
-            if review.attempts > self._settings.max_attempts:
-                review.fail(f"gave up after {self._settings.max_attempts} attempts", datetime.now(UTC))
-            await self._reviews.save(review)
-        if review.is_finished:
-            return
-
-        try:
-            await self._judge(review)
-            if not review.errors():
-                return await self._complete(review, False, "no errors found")
-            if review.candidate_version is None:
-                if not await self._enough_earlier_items(review):
-                    return await self._complete(
-                        review,
-                        False,
-                        "not enough earlier judged samples to evaluate a candidate "
-                        f"(need {self._settings.min_eval_samples})",
+            if review.status is ReviewStatus.RUNNING:
+                review.resume()
+                if review.attempts > self._settings.max_attempts:
+                    await self._fail(
+                        review, f"gave up after {self._settings.max_attempts} attempts"
                     )
-                await self._propose(review)
-            if review.baseline_score is None:
-                await self._evaluate(review)
-            await self._decide(review)
+                    continue
+                await self._reviews.save(review)
+            self._scheduler.schedule_review(review)
+
+    async def run_stage(self, review_id: UUID, stage: ReviewStage) -> None:
+        """Run one stage of a review; called by the scheduler's job.
+
+        The stage saves its result and advances `review.stage` in one write, then
+        schedules the next stage. A job whose stage no longer matches the saved
+        one is a duplicate or stale and does nothing.
+        """
+        review = await self._reviews.get(review_id)
+        if review is None or review.is_finished or review.stage is not stage:
+            return
+        try:
+            await self._stages[stage](review)
         except (LlmError, TimeoutError) as exc:
-            review.fail(f"{type(exc).__name__}: {exc}", datetime.now(UTC))
-            await self._reviews.save(review)
+            await self._fail(review, f"{type(exc).__name__}: {exc}")
+        if not review.is_finished:
+            self._scheduler.schedule_review(review)
+
+    # --- stages -----------------------------------------------------------
 
     async def _start(self, review: Review) -> None:
         baseline = await self._prompts.get_active()
         if baseline is None:
-            review.fail("no active prompt version", datetime.now(UTC))
-            await self._reviews.save(review)
-            return
+            return await self._fail(review, "no active prompt version")
         samples = await self._samples.list_unreviewed(self._settings.batch_size)
         review.start(baseline.version, samples)
-        await self._reviews.save(review)
         if not samples:
-            await self._complete(review, False, "no samples to review")
+            return await self._complete(review, False, "no samples to review")
+        await self._reviews.save(review)
 
     async def _judge(self, review: Review) -> None:
         for item in review.pending_items():
@@ -153,11 +164,17 @@ class ReviewService:
             review.record_judgment(item.sample.id, output.to_domain())
             await self._reviews.save(review)  # checkpoint after every sample
 
-    async def _enough_earlier_items(self, review: Review) -> bool:
-        earlier = await self._reviews.list_earlier_items(
-            review.id, self._settings.min_eval_samples
-        )
-        return len(earlier) >= self._settings.min_eval_samples
+        if not review.errors():
+            return await self._complete(review, False, "no errors found")
+        if not await self._enough_earlier_items(review):
+            return await self._complete(
+                review,
+                False,
+                "not enough earlier judged samples to evaluate a candidate "
+                f"(need {self._settings.min_eval_samples})",
+            )
+        review.finish_judging()
+        await self._reviews.save(review)
 
     async def _propose(self, review: Review) -> None:
         # A candidate stored just before a crash is reused, not proposed again.
@@ -200,20 +217,6 @@ class ReviewService:
         )
         await self._reviews.save(review)
 
-    async def _predict(
-        self, instructions: str, samples: Sequence[Sample]
-    ) -> dict[UUID, Classification]:
-        predictions: dict[UUID, Classification] = {}
-        for sample in samples:
-            try:
-                output = await self._generate(
-                    self._classifier_client, instructions, sample.input, ClassificationOutput
-                )
-            except LlmInvalidOutputError:
-                continue  # no valid answer counts as a wrong one
-            predictions[sample.id] = output.to_domain()
-        return predictions
-
     async def _decide(self, review: Review) -> None:
         assert review.baseline_score is not None and review.candidate_score is not None
         candidate = await self._prompt(review.candidate_version)
@@ -241,10 +244,42 @@ class ReviewService:
         else:
             await self._complete(review, False, f"not promoted: performed worse ({scores})")
 
+    # --- stage helpers ----------------------------------------------------
+
+    async def _enough_earlier_items(self, review: Review) -> bool:
+        earlier = await self._reviews.list_earlier_items(
+            review.id, self._settings.min_eval_samples
+        )
+        return len(earlier) >= self._settings.min_eval_samples
+
+    async def _predict(
+        self, instructions: str, samples: Sequence[Sample]
+    ) -> dict[UUID, Classification]:
+        predictions: dict[UUID, Classification] = {}
+        for sample in samples:
+            try:
+                output = await self._generate(
+                    self._classifier_client, instructions, sample.input, ClassificationOutput
+                )
+            except LlmInvalidOutputError:
+                continue  # no valid answer counts as a wrong one
+            predictions[sample.id] = output.to_domain()
+        return predictions
+
     # --- helpers ----------------------------------------------------------
 
     async def _complete(self, review: Review, promoted: bool, reason: str) -> None:
         review.complete(promoted, reason, datetime.now(UTC))
+        await self._reviews.save(review)
+
+    async def _fail(self, review: Review, error: str) -> None:
+        """Fail the review and undo what it left behind (the saga's compensation):
+        a proposed candidate that was never decided is rejected."""
+        if review.candidate_version is not None:
+            candidate = await self._prompts.get_by_version(review.candidate_version)
+            if candidate is not None and candidate.status is PromptStatus.CANDIDATE:
+                await self._prompts.reject(candidate.version)
+        review.fail(error, datetime.now(UTC))
         await self._reviews.save(review)
 
     async def _prompt(self, version: int | None) -> PromptVersion:

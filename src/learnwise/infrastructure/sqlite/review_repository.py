@@ -59,12 +59,13 @@ class SqliteReviewRepository:
 async def _write(conn: aiosqlite.Connection, review: Review) -> None:
     review_id = str(review.id)
     cursor = await conn.execute(
-        """UPDATE reviews SET status = ?, attempts = ?, baseline_version = ?,
+        """UPDATE reviews SET status = ?, stage = ?, attempts = ?, baseline_version = ?,
                candidate_version = ?, baseline_score = ?, candidate_score = ?,
                promoted = ?, reason = ?, error = ?, finished_at = ?
            WHERE id = ?""",
         (
             review.status.value,
+            review.stage.value,
             review.attempts,
             review.baseline_version,
             review.candidate_version,

@@ -17,7 +17,7 @@ from learnwise.app_host.dependencies import (
 from learnwise.app_host.main import create_app
 from learnwise.app_host.settings import Settings
 from learnwise.application.errors import ClassificationFailed
-from learnwise.domain import Category, PromptStatus
+from learnwise.domain import Category, PromptStatus, ReviewStage, ReviewStatus
 from learnwise.infrastructure.sqlite import Database, SqlitePromptRepository
 from tests.application.fakes import ScriptedProvider
 
@@ -98,5 +98,33 @@ async def test_without_a_provider_processing_fails_fast(settings: Settings) -> N
     try:
         with pytest.raises(ClassificationFailed, match="no LLM provider is configured"):
             await container.process_message_service.process_message("Who is Pedri?")
+    finally:
+        await container.close()
+
+
+async def test_container_runs_review_stages_in_the_background(settings: Settings) -> None:
+    container = await Container.create(settings, LLMProviders.unavailable())
+    try:
+        await container.start()
+        review = await container.review_service.request_review()
+        await container.scheduler.join()  # the background jobs ran the review
+
+        done = await container.reviews_repository.get(review.id)
+        assert (done.status, done.stage) == (ReviewStatus.COMPLETED, ReviewStage.DONE)
+        assert done.reason == "no samples to review"
+    finally:
+        await container.close()
+
+
+async def test_startup_resumes_a_review_left_unfinished(settings: Settings) -> None:
+    container = await Container.create(settings, LLMProviders.unavailable())
+    review = await container.review_service.request_review()  # queued, never run
+    await container.close()  # the process stops before the job runs
+
+    container = await Container.create(settings, LLMProviders.unavailable())
+    try:
+        await container.start()  # recovery reschedules it
+        await container.scheduler.join()
+        assert (await container.reviews_repository.get(review.id)).status is ReviewStatus.COMPLETED
     finally:
         await container.close()

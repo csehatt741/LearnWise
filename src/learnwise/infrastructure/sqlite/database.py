@@ -5,7 +5,7 @@ from pathlib import Path
 
 import aiosqlite
 
-from learnwise.infrastructure.sqlite.schema import SCHEMA, SCHEMA_VERSION
+from learnwise.infrastructure.sqlite.schema import MIGRATIONS, SCHEMA, SCHEMA_VERSION
 
 
 class Database:
@@ -67,9 +67,14 @@ class Database:
                 raise RuntimeError(
                     f"database schema v{current} is newer than this code (v{SCHEMA_VERSION})"
                 )
-            for statement in SCHEMA.split(";"):
-                if statement.strip():
-                    await conn.execute(statement)
+            if current == 0:  # fresh database: create the latest schema
+                statements = [s for s in SCHEMA.split(";") if s.strip()]
+            else:  # older database: apply the upgrades it is missing
+                statements = [
+                    s for version in range(current + 1, SCHEMA_VERSION + 1) for s in MIGRATIONS[version]
+                ]
+            for statement in statements:
+                await conn.execute(statement)
             await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _connection(self) -> aiosqlite.Connection:

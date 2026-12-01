@@ -17,7 +17,7 @@ from learnwise.infrastructure.sqlite import (
     SqliteReviewRepository,
     SqliteSampleRepository,
 )
-from tests.application.fakes import Crash
+from tests.application.fakes import Crash, RecordingScheduler
 from tests.application.test_review_service import (
     BASELINE,
     EARLIER,
@@ -30,7 +30,8 @@ NO_WAIT = RetryPolicy(max_attempts=2, base_delay=0, max_delay=0, total_timeout=5
 
 
 class App:
-    """The services wired to one database file, like the host will do."""
+    """The services wired to one database file, like the host does. Each start is a
+    new process: a fresh scheduler (queued jobs are lost) and startup recovery."""
 
     def __init__(self, path: Path, provider: ReviewProvider) -> None:
         self.path = path
@@ -39,10 +40,18 @@ class App:
     async def start(self) -> "App":
         self.db = Database(self.path)
         await self.db.connect()
+        try:
+            return await self._wire()
+        except BaseException:
+            await self.db.close()  # an open connection's thread would keep pytest alive
+            raise
+
+    async def _wire(self) -> "App":
         self.prompts = SqlitePromptRepository(self.db)
         self.reviews = SqliteReviewRepository(self.db)
         samples = SqliteSampleRepository(self.db)
         llm = LLMClient(self.provider)
+        self.scheduler = RecordingScheduler()
         self.process = ProcessMessageService(
             prompts_repository=self.prompts,
             samples_repository=samples,
@@ -56,9 +65,14 @@ class App:
             reviews_repository=self.reviews,
             judge_client=llm,
             classifier_client=llm,
+            scheduler=self.scheduler,
             settings=ReviewSettings(retry_policy=NO_WAIT),
         )
+        await self.review.recover()
         return self
+
+    async def run_jobs(self) -> None:
+        await self.scheduler.drain(self.review.run_stage)
 
     async def restart(self) -> "App":
         await self.db.close()
@@ -89,7 +103,7 @@ async def test_improvement_loop_survives_a_crash_mid_review(app: App) -> None:
     for message in EARLIER:
         await app.process.process_message(message)
     first = await app.review.request_review()
-    await app.review.run_pending()
+    await app.run_jobs()
     assert "not enough earlier" in (await app.reviews.get(first.id)).reason
 
     # Round 2: crash on the second judge call of the next review.
@@ -104,7 +118,7 @@ async def test_improvement_loop_survives_a_crash_mid_review(app: App) -> None:
     app.provider.on_judge = crash_on_second
     second = await app.review.request_review()
     with pytest.raises(Crash):
-        await app.review.run_pending()
+        await app.run_jobs()
 
     # The process dies; a new one starts from the database file.
     await app.restart()
@@ -112,7 +126,7 @@ async def test_improvement_loop_survives_a_crash_mid_review(app: App) -> None:
     assert interrupted.status is ReviewStatus.RUNNING
     assert len(interrupted.judged_items()) == 1
 
-    await app.review.run_pending()
+    await app.run_jobs()
     done = await app.reviews.get(second.id)
     assert done.status is ReviewStatus.COMPLETED
     assert done.promoted is True

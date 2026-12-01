@@ -12,7 +12,7 @@ def create_app(
     settings: Settings | None = None, providers: LLMProviders | None = None
 ) -> FastAPI:
     """Build the app. The container (database connection, repositories,
-    services) is created at startup and closed at shutdown."""
+    services, background review jobs) is created at startup and closed at shutdown."""
     resolved_settings = settings or Settings.from_env()
     resolved_providers = providers or LLMProviders.unavailable()
 
@@ -21,6 +21,7 @@ def create_app(
         container = await Container.create(resolved_settings, resolved_providers)
         app.state.container = container
         try:
+            await container.start()
             yield
         finally:
             await container.close()

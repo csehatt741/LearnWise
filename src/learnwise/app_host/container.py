@@ -11,6 +11,7 @@ from learnwise.domain import (
     SampleRepository,
 )
 from learnwise.infrastructure.llm import UnavailableLLMProvider
+from learnwise.infrastructure.scheduling import InProcessJobScheduler
 from learnwise.infrastructure.sqlite import (
     Database,
     SqlitePromptRepository,
@@ -40,6 +41,9 @@ class Container:
     Concrete adapters (SQLite, LLM providers) are chosen only here; services
     receive them through the domain and application interfaces. Services are
     singletons: `ReviewService` relies on a single instance for its request lock.
+
+    `start` launches the background review jobs and resumes unfinished reviews;
+    `close` stops them and closes the database.
     """
 
     database: Database
@@ -48,6 +52,7 @@ class Container:
     reviews_repository: ReviewRepository
     process_message_service: ProcessMessageService
     review_service: ReviewService
+    scheduler: InProcessJobScheduler
 
     @classmethod
     async def create(cls, settings: Settings, providers: LLMProviders) -> "Container":
@@ -59,6 +64,7 @@ class Container:
             reviews = SqliteReviewRepository(database)
             classifier_client = LLMClient(providers.classifier)
             judge_client = LLMClient(providers.judge)
+            scheduler = InProcessJobScheduler()
 
             await ensure_active_prompt(prompts)
 
@@ -80,12 +86,19 @@ class Container:
                     reviews_repository=reviews,
                     judge_client=judge_client,
                     classifier_client=classifier_client,
+                    scheduler=scheduler,
                     settings=settings.review,
                 ),
+                scheduler=scheduler,
             )
         except BaseException:
             await database.close()
             raise
 
+    async def start(self) -> None:
+        self.scheduler.start(self.review_service.run_stage)
+        await self.review_service.recover()
+
     async def close(self) -> None:
+        await self.scheduler.stop()
         await self.database.close()

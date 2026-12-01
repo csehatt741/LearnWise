@@ -13,6 +13,7 @@ from learnwise.domain import (
     PromptVersion,
     Review,
     ReviewItem,
+    ReviewStage,
     ReviewStatus,
     Sample,
     Verdict,
@@ -192,30 +193,43 @@ def test_cannot_judge_unless_running() -> None:
         review.record_judgment(uuid4(), judgment())
 
 
-def test_attach_candidate_requires_finished_judging_with_errors() -> None:
+def test_finish_judging_requires_all_samples_judged() -> None:
     a, b = sample(), sample()
     review = Review(id=uuid4(), created_at=NOW)
     review.start(baseline_version=1, samples=[a, b])
     review.record_judgment(a.id, judgment(Verdict.INCORRECT))
-    with pytest.raises(DomainError, match="judged"):
-        review.attach_candidate(2)  # b is still pending
+    with pytest.raises(DomainError, match="pending"):
+        review.finish_judging()  # b is still pending
 
     review.record_judgment(b.id, judgment())
-    review.attach_candidate(2)
-    assert review.candidate_version == 2
+    review.finish_judging()
+    assert review.stage is ReviewStage.PROPOSE
 
 
-def test_attach_candidate_requires_errors() -> None:
+def test_finish_judging_requires_errors() -> None:
     a = sample()
     review = Review(id=uuid4(), created_at=NOW)
     review.start(baseline_version=1, samples=[a])
     review.record_judgment(a.id, judgment(Verdict.CORRECT))
     with pytest.raises(DomainError, match="no errors"):
+        review.finish_judging()
+
+
+def test_attach_candidate_only_after_judging_is_finished() -> None:
+    a = sample()
+    review = Review(id=uuid4(), created_at=NOW)
+    review.start(baseline_version=1, samples=[a])
+    review.record_judgment(a.id, judgment(Verdict.INCORRECT))
+    with pytest.raises(InvalidStateTransition, match="stage judge"):
         review.attach_candidate(2)
 
+    review.finish_judging()
+    review.attach_candidate(2)
+    assert (review.candidate_version, review.stage) == (2, ReviewStage.EVALUATE)
 
-def test_record_evaluation_requires_candidate() -> None:
-    with pytest.raises(DomainError):
+
+def test_record_evaluation_requires_the_evaluate_stage() -> None:
+    with pytest.raises(InvalidStateTransition):
         running_review().record_evaluation([judged(sample())], 0.5, 0.6)
 
 
@@ -223,6 +237,7 @@ def review_with_candidate(batch: Sample) -> Review:
     review = Review(id=uuid4(), created_at=NOW)
     review.start(baseline_version=1, samples=[batch])
     review.record_judgment(batch.id, judgment(Verdict.INCORRECT))
+    review.finish_judging()
     review.attach_candidate(2)
     return review
 
@@ -247,3 +262,37 @@ def test_evaluation_needs_judged_items() -> None:
     review = review_with_candidate(sample())
     with pytest.raises(DomainError, match="judged"):
         review.record_evaluation([ReviewItem(sample())], baseline_score=0.5, candidate_score=0.5)
+
+
+def test_stages_advance_through_the_workflow() -> None:
+    batch = sample()
+    review = Review(id=uuid4(), created_at=NOW)
+    assert review.stage is ReviewStage.START
+    review.start(baseline_version=1, samples=[batch])
+    assert review.stage is ReviewStage.JUDGE
+    review.record_judgment(batch.id, judgment(Verdict.INCORRECT))
+    review.finish_judging()
+    assert review.stage is ReviewStage.PROPOSE
+    review.attach_candidate(2)
+    assert review.stage is ReviewStage.EVALUATE
+    review.record_evaluation([judged(sample())], baseline_score=0.5, candidate_score=0.6)
+    assert review.stage is ReviewStage.DECIDE
+    review.complete(promoted=True, reason="better", now=NOW)
+    assert review.stage is ReviewStage.DONE
+
+
+@pytest.mark.parametrize("finish", ["complete", "fail"])
+def test_finishing_from_any_stage_ends_the_workflow(finish: str) -> None:
+    review = running_review()  # in the judge stage
+    if finish == "complete":
+        review.complete(promoted=False, reason="no errors found", now=NOW)
+    else:
+        review.fail("judge refused", now=NOW)
+    assert review.stage is ReviewStage.DONE
+
+
+def test_judging_is_only_allowed_in_the_judge_stage() -> None:
+    batch = sample()
+    review = review_with_candidate(batch)  # now in the evaluate stage
+    with pytest.raises(InvalidStateTransition, match="stage evaluate"):
+        review.record_judgment(batch.id, judgment())

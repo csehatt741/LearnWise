@@ -45,6 +45,17 @@ class ReviewStatus(StrEnum):
     FAILED = "failed"
 
 
+class ReviewStage(StrEnum):
+    """The next step of the review workflow; each runs as a separate job."""
+
+    START = "start"
+    JUDGE = "judge"
+    PROPOSE = "propose"
+    EVALUATE = "evaluate"
+    DECIDE = "decide"
+    DONE = "done"
+
+
 @dataclass(slots=True)
 class Review:
     """One run of the improvement loop: which samples were judged, which
@@ -54,13 +65,15 @@ class Review:
     items from earlier reviews that both prompts were scored against; each holds
     the sample and the expected answer, so the scores can be reproduced.
 
-    A review is worked on in steps and saved after each one, so it can resume
-    after a crash; `attempts` counts how many times it was (re)started.
+    A review is worked on in stages (`stage` is the next one to run), saved
+    after each, so it can resume after a crash; `attempts` counts how many
+    times it was (re)started.
     """
 
     id: UUID
     created_at: datetime
     status: ReviewStatus = ReviewStatus.QUEUED
+    stage: ReviewStage = ReviewStage.START
     attempts: int = 0
     baseline_version: int | None = None
     items: list[ReviewItem] = field(default_factory=list)
@@ -76,6 +89,7 @@ class Review:
     def start(self, baseline_version: int, samples: list[Sample]) -> None:
         self._require(ReviewStatus.QUEUED, ReviewStatus.RUNNING)
         self.status = ReviewStatus.RUNNING
+        self.stage = ReviewStage.JUDGE
         self.attempts = 1
         self.baseline_version = baseline_version
         self.items = [ReviewItem(sample) for sample in samples]
@@ -87,7 +101,7 @@ class Review:
 
     def record_judgment(self, sample_id: UUID, judgment: Judgment) -> None:
         """Record the judge's verdict on one sample of the batch; a repeat is ignored."""
-        self._require_running("record a judgment")
+        self._require_stage(ReviewStage.JUDGE, "record a judgment")
         for index, item in enumerate(self.items):
             if item.sample.id == sample_id:
                 if not item.is_judged:
@@ -106,18 +120,24 @@ class Review:
         """Items the judge found the classifier got wrong."""
         return [item for item in self.items if item.is_error]
 
-    def attach_candidate(self, version: int) -> None:
-        self._require_running("attach a candidate")
+    def finish_judging(self) -> None:
+        """All samples are judged and errors were found: a candidate is next."""
+        self._require_stage(ReviewStage.JUDGE, "finish judging")
         if self.pending_items():
-            raise DomainError("cannot propose a candidate before all samples are judged")
+            raise DomainError("cannot finish judging while samples are pending")
         if not self.errors():
             raise DomainError("cannot propose a candidate when no errors were found")
+        self.stage = ReviewStage.PROPOSE
+
+    def attach_candidate(self, version: int) -> None:
+        self._require_stage(ReviewStage.PROPOSE, "attach a candidate")
         self.candidate_version = version
+        self.stage = ReviewStage.EVALUATE
 
     def record_evaluation(
         self, items: list[ReviewItem], baseline_score: float, candidate_score: float
     ) -> None:
-        self._require_running("record an evaluation")
+        self._require_stage(ReviewStage.EVALUATE, "record an evaluation")
         if self.candidate_version is None:
             raise DomainError("cannot record an evaluation without a candidate")
         if not all(item.is_judged for item in items):
@@ -128,12 +148,14 @@ class Review:
         self.evaluation_items = list(items)
         self.baseline_score = baseline_score
         self.candidate_score = candidate_score
+        self.stage = ReviewStage.DECIDE
 
     def complete(self, promoted: bool, reason: str, now: datetime) -> None:
         self._require(ReviewStatus.RUNNING, ReviewStatus.COMPLETED)
         if promoted and self.candidate_version is None:
             raise DomainError("cannot promote without a candidate version")
         self.status = ReviewStatus.COMPLETED
+        self.stage = ReviewStage.DONE
         self.promoted = promoted
         self.reason = reason
         self.finished_at = now
@@ -145,6 +167,7 @@ class Review:
                 f"review {self.id}: cannot go from {self.status} to {ReviewStatus.FAILED}"
             )
         self.status = ReviewStatus.FAILED
+        self.stage = ReviewStage.DONE
         self.error = error
         self.finished_at = now
 
@@ -161,3 +184,10 @@ class Review:
     def _require_running(self, action: str) -> None:
         if self.status is not ReviewStatus.RUNNING:
             raise InvalidStateTransition(f"review {self.id}: cannot {action} while {self.status}")
+
+    def _require_stage(self, stage: ReviewStage, action: str) -> None:
+        self._require_running(action)
+        if self.stage is not stage:
+            raise InvalidStateTransition(
+                f"review {self.id}: cannot {action} in stage {self.stage} (needs {stage})"
+            )

@@ -22,6 +22,7 @@ from learnwise.domain import (
     PromptStatus,
     PromptVersion,
     Review,
+    ReviewStage,
     ReviewStatus,
     Sample,
     Verdict,
@@ -31,6 +32,7 @@ from tests.application.fakes import (
     InMemoryPromptRepository,
     InMemoryReviewRepository,
     InMemorySampleRepository,
+    RecordingScheduler,
 )
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
@@ -153,6 +155,7 @@ class World:
         self.earlier = [make_sample(m, T0 + timedelta(minutes=i)) for i, m in enumerate(earlier)]
         self.new = [make_sample(m, T0 + timedelta(days=1, minutes=i)) for i, m in enumerate(new)]
         self.samples.samples.extend(self.earlier + self.new)
+        self.scheduler = RecordingScheduler()
 
     async def seed_earlier_review(self) -> None:
         """A finished review whose judged items are the ground truth for evaluation."""
@@ -165,7 +168,7 @@ class World:
         await self.reviews.add(review)
 
     def service(self) -> ReviewService:
-        """A fresh service over the same storage: calling this again simulates a restart."""
+        """A service over this world's storage and the current process's scheduler."""
         llm = LLMClient(self.provider)
         settings = ReviewSettings(
             batch_size=20,
@@ -181,13 +184,26 @@ class World:
             reviews_repository=self.reviews,
             judge_client=llm,
             classifier_client=llm,
+            scheduler=self.scheduler,
             settings=settings,
         )
+
+    async def run(self, service: ReviewService) -> None:
+        """Run scheduled stage jobs until none are left, like the background worker."""
+        await self.scheduler.drain(service.run_stage)
+
+    async def restart(self) -> ReviewService:
+        """A new process over the same storage: queued jobs are lost, and startup
+        recovery reschedules unfinished reviews from their saved stage."""
+        self.scheduler = RecordingScheduler()
+        service = self.service()
+        await service.recover()
+        return service
 
     async def request_and_run(self) -> Review:
         service = self.service()
         review = await service.request_review()
-        await service.run_pending()
+        await self.run(service)
         stored = await self.reviews.get(review.id)
         assert stored is not None
         return stored
@@ -344,13 +360,13 @@ async def test_crash_while_judging_resumes_without_rejudging(world: World) -> No
     service = world.service()
     review = await service.request_review()
     with pytest.raises(Crash):
-        await service.run_pending()
+        await world.run(service)
 
     stored = await world.reviews.get(review.id)
-    assert stored.status is ReviewStatus.RUNNING
+    assert (stored.status, stored.stage) == (ReviewStatus.RUNNING, ReviewStage.JUDGE)
     assert len(stored.judged_items()) == 1  # first judgment was checkpointed
 
-    await world.service().run_pending()  # restart
+    await world.run(await world.restart())
     done = await world.reviews.get(review.id)
     assert done.status is ReviewStatus.COMPLETED
     assert done.attempts == 2
@@ -366,10 +382,11 @@ async def test_crash_after_candidate_stored_reuses_it(world: World) -> None:
     service = world.service()
     review = await service.request_review()
     with pytest.raises(Crash):
-        await service.run_pending()
-    assert (await world.reviews.get(review.id)).candidate_version is None  # not saved
+        await world.run(service)
+    stored = await world.reviews.get(review.id)
+    assert (stored.stage, stored.candidate_version) == (ReviewStage.PROPOSE, None)  # not saved
 
-    await world.service().run_pending()
+    await world.run(await world.restart())
     done = await world.reviews.get(review.id)
     assert done.promoted is True
     assert done.candidate_version == 2
@@ -385,10 +402,11 @@ async def test_crash_after_promotion_completes_as_promoted(world: World) -> None
     service = world.service()
     review = await service.request_review()
     with pytest.raises(Crash):
-        await service.run_pending()
+        await world.run(service)
+    assert (await world.reviews.get(review.id)).stage is ReviewStage.DECIDE
     classify_calls = len(world.provider.classify_calls)
 
-    await world.service().run_pending()
+    await world.run(await world.restart())
     done = await world.reviews.get(review.id)
     assert done.status is ReviewStatus.COMPLETED
     assert done.promoted is True
@@ -401,13 +419,67 @@ async def test_review_that_keeps_crashing_is_failed(world: World) -> None:
         raise Crash()
 
     world.provider.on_judge = always_crash
-    review = await world.service().request_review()
-    for _ in range(3):  # attempts 1, 2 and 3 crash
+    service = world.service()
+    review = await service.request_review()
+    with pytest.raises(Crash):  # attempt 1
+        await world.run(service)
+    for _ in range(2):  # attempts 2 and 3
         with pytest.raises(Crash):
-            await world.service().run_pending()
+            await world.run(await world.restart())
 
-    await world.service().run_pending()  # attempt 4 is over the limit
+    await world.run(await world.restart())  # attempt 4 is over the limit
     done = await world.reviews.get(review.id)
     assert done.status is ReviewStatus.FAILED
     assert done.error == "gave up after 3 attempts"
     assert world.provider.judge_calls == 3
+
+
+# --- staged workflow --------------------------------------------------------
+
+
+async def test_each_stage_schedules_the_next(world: World) -> None:
+    review = await world.request_and_run()
+    assert review.stage is ReviewStage.DONE
+    assert [stage for _, stage in world.scheduler.history] == [
+        ReviewStage.START,
+        ReviewStage.JUDGE,
+        ReviewStage.PROPOSE,
+        ReviewStage.EVALUATE,
+        ReviewStage.DECIDE,
+    ]
+
+
+async def test_duplicate_and_stale_jobs_do_nothing(world: World) -> None:
+    service = world.service()
+    review = await service.request_review()
+    world.scheduler.jobs.append(world.scheduler.jobs[0])  # the same job delivered twice
+    await world.run(service)  # the second START job finds the review already judging
+    assert world.provider.judge_calls == len(world.new)  # the batch was judged once
+
+    judge_calls = world.provider.judge_calls
+    await service.run_stage(review.id, ReviewStage.JUDGE)  # long after the review finished
+    assert world.provider.judge_calls == judge_calls
+    assert world.scheduler.jobs == []
+
+
+async def test_recovery_reschedules_a_review_whose_job_was_lost(world: World) -> None:
+    review = await world.service().request_review()  # its START job dies with the process
+
+    await world.run(await world.restart())
+    done = await world.reviews.get(review.id)
+    assert done.status is ReviewStatus.COMPLETED
+    assert done.attempts == 1  # it was only queued, so this is its first attempt
+
+
+async def test_failure_after_proposing_rejects_the_candidate(world: World) -> None:
+    def refuse_candidate(instructions: str, message: str) -> str | None:
+        if instructions == IMPROVED:
+            raise LlmPermanentError("400 refused")
+        return None
+
+    world.provider.on_classify = refuse_candidate
+    review = await world.request_and_run()
+    assert review.status is ReviewStatus.FAILED
+    assert review.stage is ReviewStage.DONE
+    assert world.prompts.prompts[2].status is PromptStatus.REJECTED  # compensated
+    assert world.prompts.prompts[1].status is PromptStatus.ACTIVE

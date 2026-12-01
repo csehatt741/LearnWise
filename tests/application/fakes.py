@@ -1,13 +1,13 @@
 """In-memory fakes for the application layer's client and repository interfaces."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
-from learnwise.domain import PromptStatus, PromptVersion, Review, ReviewItem, Sample
+from learnwise.domain import PromptStatus, PromptVersion, Review, ReviewItem, ReviewStage, Sample
 
 HANG = object()
 """Provider outcome that never completes (to exercise timeouts)."""
@@ -162,3 +162,26 @@ class RecordingSleep:
 
     async def __call__(self, delay: float) -> None:
         self.delays.append(delay)
+
+
+class RecordingScheduler:
+    """JobScheduler fake: records jobs instead of running them in the background.
+
+    `drain` runs them one at a time (including the ones they schedule), like the
+    real scheduler's worker. A new instance per "process" loses queued jobs,
+    like a crash does.
+    """
+
+    def __init__(self) -> None:
+        self.jobs: list[tuple[UUID, ReviewStage]] = []
+        self.history: list[tuple[UUID, ReviewStage]] = []
+
+    def schedule_review(self, review: Review) -> None:
+        job = (review.id, review.stage)
+        self.jobs.append(job)
+        self.history.append(job)
+
+    async def drain(self, run_stage: Callable[[UUID, ReviewStage], Awaitable[None]]) -> None:
+        while self.jobs:
+            review_id, stage = self.jobs.pop(0)
+            await run_stage(review_id, stage)

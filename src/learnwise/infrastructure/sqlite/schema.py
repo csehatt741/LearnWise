@@ -2,9 +2,9 @@
 domain objects on load. Invariants the domain relies on are enforced here too,
 so they hold even with several processes or bugs in a caller."""
 
-from learnwise.domain import Category, PromptStatus, ReviewStatus, Verdict
+from learnwise.domain import Category, PromptStatus, ReviewStage, ReviewStatus, Verdict
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _values(enum: type) -> str:
@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS reviews (
     id                TEXT PRIMARY KEY,
     created_at        TEXT NOT NULL,
     status            TEXT NOT NULL CHECK (status IN ({_values(ReviewStatus)})),
+    stage             TEXT NOT NULL DEFAULT 'start' CHECK (stage IN ({_values(ReviewStage)})),
     attempts          INTEGER NOT NULL DEFAULT 0,
     baseline_version  INTEGER,
     candidate_version INTEGER,
@@ -77,3 +78,18 @@ CREATE TABLE IF NOT EXISTS review_evaluation_items (
     PRIMARY KEY (review_id, sample_id)
 );
 """
+
+
+# Upgrades for databases created by an older version, keyed by the version they
+# produce. A fresh database gets SCHEMA directly and skips these.
+MIGRATIONS: dict[int, list[str]] = {
+    2: [
+        # The review workflow runs in stages; derive the stage of existing reviews.
+        f"""ALTER TABLE reviews ADD COLUMN stage TEXT NOT NULL DEFAULT 'start'
+            CHECK (stage IN ({_values(ReviewStage)}))""",
+        """UPDATE reviews SET stage = CASE
+               WHEN status IN ('completed', 'failed') THEN 'done'
+               WHEN status = 'running' THEN 'judge'
+               ELSE 'start' END""",
+    ],
+}

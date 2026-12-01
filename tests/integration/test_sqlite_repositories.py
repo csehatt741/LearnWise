@@ -15,6 +15,7 @@ from learnwise.domain import (
     PromptVersion,
     Review,
     ReviewItem,
+    ReviewStage,
     ReviewStatus,
     Sample,
     Verdict,
@@ -209,6 +210,7 @@ async def test_review_round_trip_with_items_and_evaluation(store: Store) -> None
     assert await store.reviews.get(review.id) == review
 
     review.record_judgment(batch[1].id, judgment())
+    review.finish_judging()
     await store.prompts.add(prompt(2, PromptStatus.CANDIDATE, parent=v1, review=review))
     review.attach_candidate(2)
     review.record_evaluation(earlier.items, baseline_score=0.5, candidate_score=1.0)
@@ -298,3 +300,26 @@ async def test_prompt_with_review_loads_the_review_state(store: Store) -> None:
     await store.reviews.save(review)
     candidate = await store.prompts.get_by_version(2)
     assert candidate.review == replace(review)  # current state, not a stale copy
+
+
+async def test_v1_database_is_upgraded_with_review_stages(store: Store) -> None:
+    """A database created before reviews had stages gets the column, derived from status."""
+    queued, running, done = (Review(id=uuid4(), created_at=T0) for _ in range(3))
+    running.start(1, [])
+    done.fail("x", T0)
+    for r in (queued, running, done):
+        await store.reviews.add(r)
+    async with store.db.transaction() as conn:  # turn it back into a v1 database
+        await conn.execute("DROP INDEX reviews_unfinished")
+        await conn.execute("ALTER TABLE reviews DROP COLUMN stage")
+        await conn.execute("CREATE INDEX reviews_unfinished ON reviews (created_at) "
+                           "WHERE status IN ('queued', 'running')")
+        await conn.execute("PRAGMA user_version = 1")
+
+    await store.reopen()
+    assert (await store.reviews.get(queued.id)).stage is ReviewStage.START
+    assert (await store.reviews.get(running.id)).stage is ReviewStage.JUDGE
+    assert (await store.reviews.get(done.id)).stage is ReviewStage.DONE
+    async with store.db.read() as conn:
+        async with conn.execute("PRAGMA user_version") as c:
+            assert (await c.fetchone())[0] == 2
