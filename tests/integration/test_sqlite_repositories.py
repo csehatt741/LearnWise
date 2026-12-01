@@ -26,6 +26,7 @@ from learnwise.infrastructure.sqlite import (
     SqliteReviewRepository,
     SqliteSampleRepository,
 )
+from learnwise.infrastructure.sqlite.schema import SCHEMA_VERSION
 
 T0 = datetime(2026, 11, 1, 12, 30, 15, 123456, tzinfo=UTC)
 
@@ -322,4 +323,6 @@ async def test_v1_database_is_upgraded_with_review_stages(store: Store) -> None:
     assert (await store.reviews.get(done.id)).stage is ReviewStage.DONE
     async with store.db.read() as conn:
         async with conn.execute("PRAGMA user_version") as c:
-            assert (await c.fetchone())[0] == 2
+            assert (await c.fetchone())[0] == SCHEMA_VERSION
+        async with conn.execute("SELECT name FROM sqlite_master WHERE name = 'llm_calls'") as c:
+            assert await c.fetchone() is not None  # later upgrades were applied too

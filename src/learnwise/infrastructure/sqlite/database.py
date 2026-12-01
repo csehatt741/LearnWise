@@ -5,7 +5,7 @@ from pathlib import Path
 
 import aiosqlite
 
-from learnwise.infrastructure.sqlite.schema import MIGRATIONS, SCHEMA, SCHEMA_VERSION
+from learnwise.infrastructure.sqlite.schema import MIGRATIONS, SCHEMA, SCHEMA_VERSION, statements
 
 
 class Database:
@@ -68,12 +68,12 @@ class Database:
                     f"database schema v{current} is newer than this code (v{SCHEMA_VERSION})"
                 )
             if current == 0:  # fresh database: create the latest schema
-                statements = [s for s in SCHEMA.split(";") if s.strip()]
+                pending = statements(SCHEMA)
             else:  # older database: apply the upgrades it is missing
-                statements = [
+                pending = [
                     s for version in range(current + 1, SCHEMA_VERSION + 1) for s in MIGRATIONS[version]
                 ]
-            for statement in statements:
+            for statement in pending:
                 await conn.execute(statement)
             await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 

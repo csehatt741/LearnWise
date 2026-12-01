@@ -1,6 +1,6 @@
 from typing import Any
 
-from learnwise.application.clients.llm import LlmPermanentError
+from learnwise.application.clients.llm import LlmPermanentError, LlmReply
 
 
 class UnavailableLLMProvider:
@@ -10,7 +10,9 @@ class UnavailableLLMProvider:
     LLM call fails fast with a clear, non-retryable error instead of hanging.
     """
 
+    model = "none"
+
     async def generate_structured(
         self, *, system_prompt: str, user_prompt: str, json_schema: dict[str, Any]
-    ) -> str:
+    ) -> LlmReply:
         raise LlmPermanentError("no LLM provider is configured")

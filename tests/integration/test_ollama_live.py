@@ -10,7 +10,7 @@ import os
 import pytest
 
 from learnwise.app_host.bootstrap import INITIAL_INSTRUCTIONS
-from learnwise.application.clients import LLMClient
+from learnwise.application.clients import LLMClient, LlmPurpose
 from learnwise.application.schemas import ClassificationOutput
 from learnwise.domain import Category
 from learnwise.infrastructure.llm import DEFAULT_OLLAMA_URL, OllamaLLMProvider, create_ollama_client
@@ -27,7 +27,7 @@ async def test_classifies_with_a_real_local_model() -> None:
         output = await LLMClient(OllamaLLMProvider(client, model, think=False)).generate(
             system_prompt=INITIAL_INSTRUCTIONS,
             user_prompt="Who won the Champions League final in 2024?",
-            output_type=ClassificationOutput,
+            output_type=ClassificationOutput, purpose=LlmPurpose.CLASSIFY,
         )
     finally:
         await client.close()

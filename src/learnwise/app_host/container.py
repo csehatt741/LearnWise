@@ -3,7 +3,8 @@ from dataclasses import dataclass
 
 from learnwise.app_host.bootstrap import ensure_active_prompt
 from learnwise.app_host.settings import Settings
-from learnwise.application.clients import LLMClient, LLMProvider
+from learnwise.application.clients import LLMClient, LlmCallLog, LLMProvider
+from learnwise.application.queries import ReviewTraceQuery, UsageStatsQuery
 from learnwise.application.services import ProcessMessageService, ReviewService
 from learnwise.domain import (
     PromptEvaluationService,
@@ -17,9 +18,15 @@ from learnwise.infrastructure.llm import (
     UnavailableLLMProvider,
     create_ollama_client,
 )
+from learnwise.infrastructure.observability import (
+    MeteredLlmCallLog,
+    MeteredReviewRepository,
+    Metrics,
+)
 from learnwise.infrastructure.scheduling import InProcessJobScheduler
 from learnwise.infrastructure.sqlite import (
     Database,
+    SqliteLlmCallLog,
     SqlitePromptRepository,
     SqliteReviewRepository,
     SqliteSampleRepository,
@@ -76,17 +83,26 @@ class Container:
     review_service: ReviewService
     scheduler: InProcessJobScheduler
     providers: LLMProviders
+    metrics: Metrics
+    llm_call_log: LlmCallLog
+    review_trace_query: ReviewTraceQuery
+    usage_stats_query: UsageStatsQuery
 
     @classmethod
-    async def create(cls, settings: Settings, providers: LLMProviders) -> "Container":
+    async def create(
+        cls, settings: Settings, providers: LLMProviders, metrics: Metrics | None = None
+    ) -> "Container":
+        metrics = metrics or Metrics()
         database = Database(settings.database_path)
         await database.connect()
         try:
             prompts = SqlitePromptRepository(database)
             samples = SqliteSampleRepository(database)
-            reviews = SqliteReviewRepository(database)
-            classifier_client = LLMClient(providers.classifier)
-            judge_client = LLMClient(providers.judge)
+            # Metrics are collected by decorators, so services know nothing about them.
+            reviews = MeteredReviewRepository(SqliteReviewRepository(database), metrics)
+            llm_call_log = MeteredLlmCallLog(SqliteLlmCallLog(database), metrics)
+            classifier_client = LLMClient(providers.classifier, llm_call_log)
+            judge_client = LLMClient(providers.judge, llm_call_log)
             scheduler = InProcessJobScheduler()
 
             await ensure_active_prompt(prompts)
@@ -114,6 +130,10 @@ class Container:
                 ),
                 scheduler=scheduler,
                 providers=providers,
+                metrics=metrics,
+                llm_call_log=llm_call_log,
+                review_trace_query=ReviewTraceQuery(reviews, prompts, llm_call_log),
+                usage_stats_query=UsageStatsQuery(llm_call_log, prompts),
             )
         except BaseException:
             await database.close()

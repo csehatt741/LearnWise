@@ -12,6 +12,8 @@ from learnwise.application.clients import (
     LLMClient,
     LlmInvalidOutputError,
     LlmPermanentError,
+    LlmPurpose,
+    LlmReply,
     LlmTransientError,
 )
 from learnwise.application.schemas import ClassificationOutput
@@ -30,6 +32,8 @@ def chat_response(
         "message": {"role": "assistant", "content": content, "thinking": "hmm"},
         "done": True,
         "done_reason": done_reason,
+        "prompt_eval_count": 42,
+        "eval_count": 7,
     }
 
 
@@ -58,7 +62,7 @@ def reply(status: int, body: dict[str, Any]) -> Handler:
     return lambda request: httpx.Response(status, json=body)
 
 
-async def generate(provider: OllamaLLMProvider) -> str:
+async def generate(provider: OllamaLLMProvider) -> LlmReply:
     return await provider.generate_structured(
         system_prompt="Classify football questions.",
         user_prompt="Who won the 2024 final?",
@@ -68,7 +72,10 @@ async def generate(provider: OllamaLLMProvider) -> str:
 
 async def test_sends_prompts_and_schema_to_the_chat_endpoint() -> None:
     server = FakeOllama(reply(200, chat_response()))
-    assert await generate(server.provider("qwen3:1.7b")) == '{"category": "match_result"}'
+    reply_ = await generate(server.provider("qwen3:1.7b"))
+    assert reply_ == LlmReply(
+        content='{"category": "match_result"}', model="qwen3:1.7b", input_tokens=42, output_tokens=7
+    )
 
     [request] = server.requests
     assert (request.method, str(request.url)) == ("POST", "http://ollama.test:11434/api/chat")
@@ -93,7 +100,7 @@ async def test_think_option_is_sent_when_configured(think: Think) -> None:
 async def test_works_end_to_end_with_llm_client_validation() -> None:
     server = FakeOllama(reply(200, chat_response('{\n\n"category": "team_information" }')))
     output = await LLMClient(server.provider()).generate(
-        system_prompt="s", user_prompt="u", output_type=ClassificationOutput
+        system_prompt="s", user_prompt="u", output_type=ClassificationOutput, purpose=LlmPurpose.CLASSIFY
     )
     assert output.category is Category.TEAM_INFORMATION
 

@@ -25,7 +25,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from learnwise.application.clients.llm import LlmPermanentError, LlmTransientError
+from learnwise.application.clients.llm import LlmPermanentError, LlmReply, LlmTransientError
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +69,8 @@ class FaultInjection:
 
 
 class FakeLLMProvider:
+    model = "fake"
+
     def __init__(
         self,
         faults: FaultInjection = FaultInjection(),
@@ -80,6 +82,18 @@ class FakeLLMProvider:
 
     async def generate_structured(
         self, *, system_prompt: str, user_prompt: str, json_schema: dict[str, Any]
+    ) -> LlmReply:
+        content = await self._content(system_prompt, user_prompt, json_schema)
+        return LlmReply(
+            content=content,
+            model=self.model,
+            # Rough token counts (about 4 characters per token), so usage stats have data.
+            input_tokens=(len(system_prompt) + len(user_prompt)) // 4 + 1,
+            output_tokens=len(content) // 4 + 1,
+        )
+
+    async def _content(
+        self, system_prompt: str, user_prompt: str, json_schema: dict[str, Any]
     ) -> str:
         if self._faults.latency_seconds:
             await self._sleep(self._faults.latency_seconds)

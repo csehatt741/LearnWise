@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
+from learnwise.app_host.logging_config import LogFormat
 from learnwise.application.retry import RetryPolicy
 from learnwise.application.services import ReviewSettings
 from learnwise.infrastructure.llm import DEFAULT_OLLAMA_URL, FaultInjection, Think
@@ -35,6 +36,9 @@ class Settings:
     | LEARNWISE_FAKE_INVALID_RATE        | 0                          | fake LLM: share of calls with invalid JSON |
     | LEARNWISE_FAKE_LATENCY             | 0                          | fake LLM: seconds added to every call      |
     | LEARNWISE_FAKE_SEED                | (random)                   | fake LLM: seed for reproducible faults     |
+    | LEARNWISE_LOG_FORMAT               | json                       | `json` (one object per line) or `text`     |
+    | LEARNWISE_LOG_LEVEL                | INFO                       | DEBUG, INFO, WARNING, ERROR                |
+    | LEARNWISE_LOG_FILE                 | (stderr)                   | write logs to this file instead            |
     """
 
     database_path: str = DEFAULT_DATABASE_PATH
@@ -46,6 +50,9 @@ class Settings:
     judge_think: Think = None
     llm_timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS
     fake_faults: FaultInjection = field(default_factory=FaultInjection)
+    log_format: LogFormat = "json"
+    log_level: str = "INFO"
+    log_file: str | None = None
     process_retry_policy: RetryPolicy = field(default_factory=RetryPolicy)
     review: ReviewSettings = field(default_factory=ReviewSettings)
 
@@ -67,6 +74,9 @@ class Settings:
             classifier_think=parse_think(env.get("LEARNWISE_CLASSIFIER_THINK", "false")),
             judge_think=parse_think(env.get("LEARNWISE_JUDGE_THINK", "")),
             llm_timeout_seconds=llm_timeout,
+            log_format=_log_format(env.get("LEARNWISE_LOG_FORMAT", "json")),
+            log_level=env.get("LEARNWISE_LOG_LEVEL", "INFO").upper(),
+            log_file=env.get("LEARNWISE_LOG_FILE") or None,
             fake_faults=FaultInjection(
                 failure_rate=float(env.get("LEARNWISE_FAKE_FAILURE_RATE", 0)),
                 invalid_output_rate=float(env.get("LEARNWISE_FAKE_INVALID_RATE", 0)),
@@ -93,3 +103,10 @@ def parse_think(value: str) -> Think:
     if normalized in ("low", "medium", "high"):
         return normalized
     raise ValueError(f"think must be true, false, low, medium or high, not {value!r}")
+
+
+def _log_format(value: str) -> LogFormat:
+    normalized = value.strip().lower()
+    if normalized not in ("json", "text"):
+        raise ValueError(f"LEARNWISE_LOG_FORMAT must be 'json' or 'text', not {value!r}")
+    return normalized  # type: ignore[return-value]  # checked above

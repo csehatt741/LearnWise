@@ -4,6 +4,7 @@ from learnwise.application.clients import (
     LLMClient,
     LlmInvalidOutputError,
     LlmPermanentError,
+    LlmPurpose,
     LlmTransientError,
 )
 from learnwise.application.schemas import ClassificationOutput
@@ -14,7 +15,7 @@ from tests.application.fakes import ScriptedProvider
 async def generate(reply: str | Exception) -> ClassificationOutput:
     client = LLMClient(ScriptedProvider([reply]))
     return await client.generate(
-        system_prompt="sys", user_prompt="question", output_type=ClassificationOutput
+        system_prompt="sys", user_prompt="question", output_type=ClassificationOutput, purpose=LlmPurpose.CLASSIFY
     )
 
 
@@ -46,7 +47,7 @@ async def test_sends_prompt_and_schema_to_provider() -> None:
     await LLMClient(provider).generate(
         system_prompt="instructions",
         user_prompt="Where does Arsenal play?",
-        output_type=ClassificationOutput,
+        output_type=ClassificationOutput, purpose=LlmPurpose.CLASSIFY,
     )
 
     [call] = provider.calls

@@ -4,7 +4,7 @@ so they hold even with several processes or bugs in a caller."""
 
 from learnwise.domain import Category, PromptStatus, ReviewStage, ReviewStatus, Verdict
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _values(enum: type) -> str:
@@ -79,6 +79,33 @@ CREATE TABLE IF NOT EXISTS review_evaluation_items (
 );
 """
 
+# One row per LLM call attempt (retries are separate rows), for tracing and usage stats.
+LLM_CALLS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id             TEXT PRIMARY KEY,
+    at             TEXT NOT NULL,
+    purpose        TEXT NOT NULL,
+    model          TEXT NOT NULL,
+    outcome        TEXT NOT NULL,
+    latency_ms     REAL NOT NULL,
+    input_tokens   INTEGER,
+    output_tokens  INTEGER,
+    error          TEXT,
+    request_id     TEXT,
+    review_id      TEXT,
+    stage          TEXT
+);
+CREATE INDEX IF NOT EXISTS llm_calls_at ON llm_calls (at);
+CREATE INDEX IF NOT EXISTS llm_calls_request ON llm_calls (request_id) WHERE request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS llm_calls_review ON llm_calls (review_id) WHERE review_id IS NOT NULL;
+"""
+
+SCHEMA += LLM_CALLS_SCHEMA
+
+
+def statements(script: str) -> list[str]:
+    return [statement for statement in script.split(";") if statement.strip()]
+
 
 # Upgrades for databases created by an older version, keyed by the version they
 # produce. A fresh database gets SCHEMA directly and skips these.
@@ -92,4 +119,5 @@ MIGRATIONS: dict[int, list[str]] = {
                WHEN status = 'running' THEN 'judge'
                ELSE 'start' END""",
     ],
+    3: statements(LLM_CALLS_SCHEMA),
 }

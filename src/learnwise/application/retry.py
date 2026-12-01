@@ -1,7 +1,12 @@
 import asyncio
+import logging
 import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+
+from learnwise.application.observability import log_event
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +36,7 @@ async def retry[T](
     If the error has a `retry_after` attribute (seconds), that delay is used
     instead of the backoff. The whole call, sleeps included, is bounded by
     `policy.total_timeout`; exceeding it raises `TimeoutError`.
-    Cancellation is never retried.
+    Cancellation is never retried. Each retry is logged (`retry`).
     """
     async with asyncio.timeout(policy.total_timeout):
         attempt = 0
@@ -44,4 +49,13 @@ async def retry[T](
                     raise
                 retry_after = getattr(exc, "retry_after", None)
                 delay = retry_after if retry_after is not None else policy.backoff(attempt, rand)
+                log_event(
+                    logger,
+                    "retry",
+                    logging.WARNING,
+                    attempt=attempt,
+                    max_attempts=policy.max_attempts,
+                    delay_s=round(delay, 3),
+                    error=type(exc).__name__,
+                )
                 await sleep(delay)

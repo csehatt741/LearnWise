@@ -10,6 +10,7 @@ from learnwise.application.clients import (
     LLMClient,
     LlmInvalidOutputError,
     LlmPermanentError,
+    LlmPurpose,
     LlmTransientError,
 )
 from learnwise.application.schemas import ClassificationOutput, JudgmentOutput, PromptProposalOutput
@@ -57,7 +58,7 @@ def test_injuries_are_a_blind_spot_until_the_prompt_covers_them() -> None:
 
 async def test_classifier_role_through_llm_client() -> None:
     output = await LLMClient(FakeLLMProvider()).generate(
-        system_prompt=BASE_PROMPT, user_prompt="Who won the final?", output_type=ClassificationOutput
+        system_prompt=BASE_PROMPT, user_prompt="Who won the final?", output_type=ClassificationOutput, purpose=LlmPurpose.CLASSIFY
     )
     assert output.category is Category.MATCH_RESULT
 
@@ -82,7 +83,7 @@ async def test_judge_role_spots_the_blind_spot() -> None:
     judgment = await LLMClient(FakeLLMProvider()).generate(
         system_prompt=JUDGE_SYSTEM_PROMPT,
         user_prompt=judge_user_prompt(sample),
-        output_type=JudgmentOutput,
+        output_type=JudgmentOutput, purpose=LlmPurpose.JUDGE,
     )
     assert judgment.verdict is Verdict.INCORRECT
     assert judgment.expected_category is Category.PLAYER_INFORMATION
@@ -99,7 +100,7 @@ async def test_proposer_role_adds_guidance_for_the_mistakes() -> None:
         }
     )
     proposal = await LLMClient(FakeLLMProvider()).generate(
-        system_prompt=PROPOSER_SYSTEM_PROMPT, user_prompt=user_prompt, output_type=PromptProposalOutput
+        system_prompt=PROPOSER_SYSTEM_PROMPT, user_prompt=user_prompt, output_type=PromptProposalOutput, purpose=LlmPurpose.PROPOSE
     )
     assert proposal.instructions.startswith(BASE_PROMPT)
     assert "Questions about injuries are player_information." in proposal.instructions
@@ -116,11 +117,11 @@ async def test_unknown_output_type_is_permanent() -> None:
 async def test_fault_injection_outage_and_invalid_output() -> None:
     outage = FakeLLMProvider(FaultInjection(failure_rate=1.0))
     with pytest.raises(LlmTransientError, match="simulated"):
-        await LLMClient(outage).generate(system_prompt="s", user_prompt="u", output_type=ClassificationOutput)
+        await LLMClient(outage).generate(system_prompt="s", user_prompt="u", output_type=ClassificationOutput, purpose=LlmPurpose.CLASSIFY)
 
     garbled = FakeLLMProvider(FaultInjection(invalid_output_rate=1.0))
     with pytest.raises(LlmInvalidOutputError):
-        await LLMClient(garbled).generate(system_prompt="s", user_prompt="u", output_type=ClassificationOutput)
+        await LLMClient(garbled).generate(system_prompt="s", user_prompt="u", output_type=ClassificationOutput, purpose=LlmPurpose.CLASSIFY)
 
 
 async def test_faults_are_reproducible_with_a_seed() -> None:

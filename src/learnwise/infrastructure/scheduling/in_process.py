@@ -4,6 +4,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from uuid import UUID
 
+from learnwise.application.observability import bind, event_extra
 from learnwise.domain import Review, ReviewStage
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class InProcessJobScheduler:
             except Exception:
                 # The review keeps its saved stage and is picked up again by
                 # `recover` on the next start.
-                logger.exception("review %s: stage %s failed", review_id, stage)
+                with bind(review_id=review_id, stage=stage.value):
+                    logger.exception("review stage job failed", extra=event_extra("job.failed"))
             finally:
                 self._queue.task_done()

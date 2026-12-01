@@ -1,0 +1,304 @@
+{
+  "review_id": "deba48b5-a0de-48fe-9d1d-ca904d8d041c",
+  "status": "completed",
+  "stage": "done",
+  "attempts": 1,
+  "created_at": "2026-12-01T15:17:29.955265Z",
+  "finished_at": "2026-12-01T15:17:30.050991Z",
+  "samples_reviewed": [
+    {
+      "sample_id": "2334f02a-e6b3-4dd9-a164-fba079bbe6b0",
+      "input": "What is the weather in Madrid?",
+      "output": "other",
+      "prompt_version": 1,
+      "verdict": "correct",
+      "expected": "other",
+      "rationale": "matches the rules"
+    },
+    {
+      "sample_id": "87bcbda5-608f-44ad-82eb-510cd86ee04e",
+      "input": "How old is Lamine Yamal?",
+      "output": "player_information",
+      "prompt_version": 1,
+      "verdict": "correct",
+      "expected": "player_information",
+      "rationale": "matches the rules"
+    },
+    {
+      "sample_id": "3d92bd90-1987-4423-bbd7-4380ed57f1ef",
+      "input": "When will Saka recover from his injury?",
+      "output": "other",
+      "prompt_version": 1,
+      "verdict": "incorrect",
+      "expected": "player_information",
+      "rationale": "this question is player_information"
+    },
+    {
+      "sample_id": "bba1bebc-9d4f-4ee5-bfe0-bafa64f057c6",
+      "input": "Did Liverpool beat Chelsea yesterday?",
+      "output": "match_result",
+      "prompt_version": 1,
+      "verdict": "correct",
+      "expected": "match_result",
+      "rationale": "matches the rules"
+    }
+  ],
+  "prompt_change": {
+    "baseline_version": 1,
+    "candidate_version": 2,
+    "candidate_status": "active",
+    "reason": "Added guidance for misclassified questions: Questions about injuries are player_information.",
+    "baseline_instructions": "You classify football questions into exactly one category:\n- match_result: outcomes or scores of specific matches, finals or tournaments\n  (e.g. \"Who won the Champions League final in 2024?\")\n- player_information: facts about an individual player (stats, transfers, career, nationality)\n- team_information: facts about a club or national team (squad, stadium, history, manager)\n- other: anything else, including questions that are not about football",
+    "candidate_instructions": "You classify football questions into exactly one category:\n- match_result: outcomes or scores of specific matches, finals or tournaments\n  (e.g. \"Who won the Champions League final in 2024?\")\n- player_information: facts about an individual player (stats, transfers, career, nationality)\n- team_information: facts about a club or national team (squad, stadium, history, manager)\n- other: anything else, including questions that are not about football\nQuestions about injuries are player_information.",
+    "diff": "--- prompt v1\n+++ prompt v2\n@@ -4,3 +4,4 @@\n - player_information: facts about an individual player (stats, transfers, career, nationality)\n - team_information: facts about a club or national team (squad, stadium, history, manager)\n - other: anything else, including questions that are not about football\n+Questions about injuries are player_information."
+  },
+  "evaluation": {
+    "sample_ids": [
+      "a264f8f7-662b-41b2-895c-bc8cc3830f67",
+      "26f00d65-8019-4e3d-a595-9cf38faafd03",
+      "1677cdeb-a10f-44b0-8f4a-a9526520fd9e",
+      "c545d1df-d245-445f-b8a0-5e6b224f6548",
+      "02bf7dbe-129f-457a-b541-98ed8dcc4fb8",
+      "f56e3983-da9d-44a4-b261-aafabe774842",
+      "4e61803a-f7c9-4970-a179-466145cd8fd1"
+    ],
+    "baseline_score": 0.8571428571428571,
+    "candidate_score": 1.0
+  },
+  "decision": {
+    "outcome": "promoted",
+    "promoted": true,
+    "reason": "promoted: candidate 100% vs baseline 86% on 7 earlier samples",
+    "error": null
+  },
+  "llm_calls": [
+    {
+      "at": "2026-12-01T15:17:29.984929Z",
+      "purpose": "judge",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.5,
+      "input_tokens": 196,
+      "output_tokens": 22,
+      "stage": "judge",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:29.986927Z",
+      "purpose": "judge",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.4,
+      "input_tokens": 198,
+      "output_tokens": 25,
+      "stage": "judge",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:29.988759Z",
+      "purpose": "judge",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.7,
+      "input_tokens": 199,
+      "output_tokens": 30,
+      "stage": "judge",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:29.988759Z",
+      "purpose": "judge",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.4,
+      "input_tokens": 200,
+      "output_tokens": 24,
+      "stage": "judge",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.001166Z",
+      "purpose": "propose",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 377,
+      "output_tokens": 159,
+      "stage": "propose",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.016494Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 124,
+      "output_tokens": 8,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 124,
+      "output_tokens": 9,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 123,
+      "output_tokens": 9,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 120,
+      "output_tokens": 6,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 120,
+      "output_tokens": 6,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.4,
+      "input_tokens": 121,
+      "output_tokens": 9,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 124,
+      "output_tokens": 8,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 136,
+      "output_tokens": 8,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 136,
+      "output_tokens": 9,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 135,
+      "output_tokens": 9,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.017765Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 132,
+      "output_tokens": 9,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.026322Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 133,
+      "output_tokens": 6,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.026322Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 134,
+      "output_tokens": 9,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    },
+    {
+      "at": "2026-12-01T15:17:30.033398Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "ok",
+      "latency_ms": 0.3,
+      "input_tokens": 136,
+      "output_tokens": 8,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": null
+    }
+  ]
+}

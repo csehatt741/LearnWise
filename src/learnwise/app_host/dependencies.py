@@ -12,9 +12,11 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Request
 
 from learnwise.app_host.container import Container
+from learnwise.application.queries import ReviewTraceQuery, UsageStatsQuery
 from learnwise.application.services import ProcessMessageService, ReviewService
 from learnwise.domain import ReviewRepository, SampleRepository
 from learnwise.infrastructure.http_api import dependencies as http_api
+from learnwise.infrastructure.observability import Metrics
 
 
 def get_container(request: Request) -> Container:
@@ -46,6 +48,18 @@ ReviewRepositoryDep = Annotated[ReviewRepository, Depends(get_reviews_repository
 SampleRepositoryDep = Annotated[SampleRepository, Depends(get_samples_repository)]
 
 
+def get_review_trace_query(container: ContainerDep) -> ReviewTraceQuery:
+    return container.review_trace_query
+
+
+def get_usage_stats_query(container: ContainerDep) -> UsageStatsQuery:
+    return container.usage_stats_query
+
+
+def get_metrics(container: ContainerDep) -> Metrics:
+    return container.metrics
+
+
 def bind_http_api(app: FastAPI) -> None:
     """Make the HTTP API's dependencies resolve to the container's instances."""
     app.dependency_overrides.update(
@@ -53,5 +67,8 @@ def bind_http_api(app: FastAPI) -> None:
             http_api.process_message_service: get_process_message_service,
             http_api.review_service: get_review_service,
             http_api.reviews_repository: get_reviews_repository,
+            http_api.review_trace_query: get_review_trace_query,
+            http_api.usage_stats_query: get_usage_stats_query,
+            http_api.metrics: get_metrics,
         }
     )

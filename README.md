@@ -65,8 +65,24 @@ Environment variables (see `src/learnwise/app_host/settings.py`):
 | `LEARNWISE_JUDGE_THINK` | model default | "thinking" for the judge |
 | `LEARNWISE_LLM_TIMEOUT` | `120` | seconds per LLM request (a cold model load can take ~40 s) |
 | `LEARNWISE_PROCESS_TIMEOUT` | `60` | seconds for `/process`'s LLM work, retries included |
+| `LEARNWISE_LOG_FORMAT` | `json` | `json` (one object per line) or `text` |
+| `LEARNWISE_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `LEARNWISE_LOG_FILE` | stderr | write logs to a file instead |
 
 The live Ollama test is opt-in: `LEARNWISE_TEST_OLLAMA=1 uv run pytest tests/integration/test_ollama_live.py`.
+
+## Observability
+
+Every request has an `X-Request-ID`, and every log line is structured JSON carrying the
+request or review id it belongs to. Every LLM call is stored, with its latency, outcome and
+tokens. Endpoints:
+
+- `GET /reviews/{id}/trace`: everything a review did (samples, prompt diff, decision, LLM calls)
+- `GET /metrics`: Prometheus metrics for HTTP traffic, LLM calls and review outcomes
+- `GET /stats`: LLM usage over a time window, from the database
+
+See [docs/observability](docs/observability/README.md) for how to trace a request or a review.
+That folder also has an example session log and review trace.
 
 ## Architecture
 

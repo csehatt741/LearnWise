@@ -8,6 +8,7 @@ dependencies = [
     "aiosqlite>=0.22.1",
     "fastapi[standard]>=0.165.0",
     "ollama>=0.6.3",
+    "prometheus-client>=0.26.0",
     "pydantic>=2.14.4",
 ]
 

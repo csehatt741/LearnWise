@@ -15,6 +15,7 @@ from ollama import AsyncClient
 from learnwise.application.clients.llm import (
     LlmInvalidOutputError,
     LlmPermanentError,
+    LlmReply,
     LlmTransientError,
 )
 
@@ -47,9 +48,13 @@ class OllamaLLMProvider:
         self._model = model
         self._think = think
 
+    @property
+    def model(self) -> str:
+        return self._model
+
     async def generate_structured(
         self, *, system_prompt: str, user_prompt: str, json_schema: dict[str, Any]
-    ) -> str:
+    ) -> LlmReply:
         try:
             response = await self._client.chat(
                 model=self._model,
@@ -71,7 +76,12 @@ class OllamaLLMProvider:
             raise LlmInvalidOutputError("reply was cut off (token limit reached)")
         if not response.message.content:
             raise LlmInvalidOutputError("reply has no content")
-        return response.message.content
+        return LlmReply(
+            content=response.message.content,
+            model=response.model or self._model,
+            input_tokens=response.prompt_eval_count,
+            output_tokens=response.eval_count,
+        )
 
     def _response_error(self, exc: ollama.ResponseError) -> Exception:
         message = f"{exc.status_code}: {exc.error}"

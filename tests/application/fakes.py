@@ -4,9 +4,11 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from learnwise.application.clients.llm import LlmCall, LlmReply
 from learnwise.domain import PromptStatus, PromptVersion, Review, ReviewItem, ReviewStage, Sample
 
 HANG = object()
@@ -33,9 +35,11 @@ class ScriptedProvider:
         self._on_call = on_call
         self.calls: list[ProviderCall] = []
 
+    model = "scripted"
+
     async def generate_structured(
         self, *, system_prompt: str, user_prompt: str, json_schema: dict[str, Any]
-    ) -> str:
+    ) -> LlmReply:
         self.calls.append(ProviderCall(system_prompt, user_prompt, json_schema))
         if self._on_call is not None:
             self._on_call()
@@ -45,7 +49,7 @@ class ScriptedProvider:
         if isinstance(outcome, Exception):
             raise outcome
         assert isinstance(outcome, str)
-        return outcome
+        return LlmReply(content=outcome, model=self.model)
 
 
 class Crash(Exception):
@@ -185,3 +189,25 @@ class RecordingScheduler:
         while self.jobs:
             review_id, stage = self.jobs.pop(0)
             await run_stage(review_id, stage)
+
+
+class InMemoryLlmCallLog:
+    """LlmCallLog fake: keeps recorded calls in a list."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.calls: list[LlmCall] = []
+        self._fail = fail
+
+    async def record(self, call: LlmCall) -> None:
+        if self._fail:
+            raise RuntimeError("call log is down")
+        self.calls.append(call)
+
+    async def for_review(self, review_id: UUID) -> list[LlmCall]:
+        return [c for c in self.calls if c.review_id == str(review_id)]
+
+    async def for_request(self, request_id: str) -> list[LlmCall]:
+        return [c for c in self.calls if c.request_id == request_id]
+
+    async def since(self, at: datetime) -> list[LlmCall]:
+        return [c for c in self.calls if c.at >= at]

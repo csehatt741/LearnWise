@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from learnwise.application.clients import LLMClient, LlmPermanentError
+from learnwise.application.clients import LLMClient, LlmPermanentError, LlmReply
 from learnwise.application.retry import RetryPolicy
 from learnwise.application.services import ReviewService, ReviewSettings
 from learnwise.application.services.review_prompts import (
@@ -90,9 +90,14 @@ class ReviewProvider:
         self.on_judge: Callable[[int], None] | None = None
         self.on_classify: Callable[[str, str], str | None] | None = None
 
+    model = "review-fake"
+
     async def generate_structured(
         self, *, system_prompt: str, user_prompt: str, json_schema: dict[str, Any]
-    ) -> str:
+    ) -> LlmReply:
+        return LlmReply(content=self._answer(system_prompt, user_prompt), model=self.model)
+
+    def _answer(self, system_prompt: str, user_prompt: str) -> str:
         if system_prompt == JUDGE_SYSTEM_PROMPT:
             self.judge_calls += 1
             if self.on_judge:
