@@ -20,6 +20,23 @@
         "PYTHONUNBUFFERED": "1"
       },
       "justMyCode": true
+    },
+    {
+      "name": "Python Debugger: FastAPI (fake LLM)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "learnwise.app_host.main:app",
+        "--port",
+        "8000"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "LEARNWISE_LLM_PROVIDER": "fake",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "justMyCode": true
     }
   ]
 }

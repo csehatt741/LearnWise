@@ -12,6 +12,7 @@ from learnwise.domain import (
     SampleRepository,
 )
 from learnwise.infrastructure.llm import (
+    FakeLLMProvider,
     OllamaLLMProvider,
     UnavailableLLMProvider,
     create_ollama_client,
@@ -49,6 +50,9 @@ class LLMProviders:
                 judge=OllamaLLMProvider(client, settings.judge_model, settings.judge_think),
                 close=client.close,
             )
+        if settings.llm_provider == "fake":
+            fake = FakeLLMProvider(settings.fake_faults)
+            return cls(classifier=fake, judge=fake)
         return cls.unavailable()
 
 

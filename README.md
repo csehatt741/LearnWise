@@ -23,6 +23,31 @@ ollama pull qwen3:1.7b
 LEARNWISE_LLM_PROVIDER=ollama uv run fastapi dev src/learnwise/app_host/main.py
 ```
 
+### Without a real LLM (fake provider)
+
+Everything can be run, demonstrated and tested without a real LLM:
+
+```bash
+uv run python -m learnwise.app_host.demo                                   # scripted end-to-end demo
+LEARNWISE_LLM_PROVIDER=fake uv run fastapi dev src/learnwise/app_host/main.py  # the service, with a fake LLM
+uv run pytest                                                              # the test suite needs no LLM
+```
+
+The fake provider is deterministic. It classifies by keywords and has one deliberate
+blind spot: questions about injuries are classified as `other` until the prompt mentions
+injuries. A review's judge spots these mistakes, and the proposer adds the missing
+guidance. Once that candidate is promoted, injury questions are classified correctly,
+so the whole improvement loop can be seen working.
+
+To demonstrate failure handling, inject faults:
+
+| Variable | Effect |
+|---|---|
+| `LEARNWISE_FAKE_FAILURE_RATE` | share of calls failing like an outage, e.g. `0.3` (retries, then 503 + `Retry-After`) |
+| `LEARNWISE_FAKE_INVALID_RATE` | share of calls returning invalid JSON (retries, then 502) |
+| `LEARNWISE_FAKE_LATENCY` | seconds added to every call (time budgets, slow reviews) |
+| `LEARNWISE_FAKE_SEED` | makes the injected faults reproducible |
+
 Without `LEARNWISE_LLM_PROVIDER`, the service starts but every LLM call fails fast.
 
 ## Configuration
@@ -32,7 +57,7 @@ Environment variables (see `src/learnwise/app_host/settings.py`):
 | Variable | Default | Meaning |
 |---|---|---|
 | `LEARNWISE_DATABASE_PATH` | `learnwise.db` | SQLite file (its folder must exist) |
-| `LEARNWISE_LLM_PROVIDER` | `none` | `ollama`, or `none` |
+| `LEARNWISE_LLM_PROVIDER` | `none` | `ollama`, `fake` (no LLM needed), or `none` |
 | `LEARNWISE_OLLAMA_URL` | `http://localhost:11434` | Ollama server (native API, `ollama` SDK) |
 | `LEARNWISE_CLASSIFIER_MODEL` | `qwen3:1.7b` | classifies messages and evaluates candidate prompts |
 | `LEARNWISE_JUDGE_MODEL` | `qwen3:1.7b` | judges samples and proposes prompts (ideally a bigger model) |

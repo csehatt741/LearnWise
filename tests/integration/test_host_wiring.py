@@ -18,7 +18,7 @@ from learnwise.app_host.main import create_app
 from learnwise.app_host.settings import Settings
 from learnwise.application.errors import ClassificationFailed
 from learnwise.domain import Category, PromptStatus, ReviewStage, ReviewStatus
-from learnwise.infrastructure.llm import OllamaLLMProvider
+from learnwise.infrastructure.llm import FakeLLMProvider, FaultInjection, OllamaLLMProvider
 from learnwise.infrastructure.sqlite import Database, SqlitePromptRepository
 from tests.application.fakes import ScriptedProvider
 
@@ -93,6 +93,29 @@ def test_think_values_are_parsed(value: str, think: object) -> None:
 def test_unknown_think_value_is_rejected() -> None:
     with pytest.raises(ValueError, match="think"):
         Settings.from_env({"LEARNWISE_CLASSIFIER_THINK": "maybe"})
+
+
+def test_settings_read_fake_provider_faults_from_env() -> None:
+    settings = Settings.from_env(
+        {
+            "LEARNWISE_LLM_PROVIDER": "fake",
+            "LEARNWISE_FAKE_FAILURE_RATE": "0.2",
+            "LEARNWISE_FAKE_INVALID_RATE": "0.1",
+            "LEARNWISE_FAKE_LATENCY": "0.5",
+            "LEARNWISE_FAKE_SEED": "42",
+        }
+    )
+    assert settings.llm_provider == "fake"
+    assert settings.fake_faults == FaultInjection(
+        failure_rate=0.2, invalid_output_rate=0.1, latency_seconds=0.5, seed=42
+    )
+
+
+def test_fake_provider_plays_both_roles() -> None:
+    providers = LLMProviders.from_settings(Settings(llm_provider="fake"))
+    assert isinstance(providers.classifier, FakeLLMProvider)
+    assert providers.judge is providers.classifier
+    assert providers.close is None
 
 
 def test_unknown_llm_provider_is_rejected() -> None:
