@@ -5,7 +5,10 @@ from fastapi import FastAPI
 
 from learnwise.app_host.api import health
 from learnwise.app_host.container import Container, LLMProviders
+from learnwise.app_host.dependencies import bind_http_api
 from learnwise.app_host.settings import Settings
+from learnwise.infrastructure.http_api import install_error_handlers
+from learnwise.infrastructure.http_api import router as http_api_router
 
 
 def create_app(
@@ -28,7 +31,10 @@ def create_app(
             await container.close()
 
     app = FastAPI(title="LearnWise", lifespan=lifespan)
+    install_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(http_api_router)
+    bind_http_api(app)
     return app
 
 

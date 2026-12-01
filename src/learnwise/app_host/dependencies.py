@@ -3,16 +3,18 @@
     async def process(service: ProcessMessageServiceDep) -> ...
 
 and receive the application-wide instance from the container; nothing is
-constructed per request.
+constructed per request. `bind_http_api` binds the HTTP API's placeholders
+(`learnwise.infrastructure.http_api.dependencies`) to these providers.
 """
 
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 
 from learnwise.app_host.container import Container
 from learnwise.application.services import ProcessMessageService, ReviewService
 from learnwise.domain import ReviewRepository, SampleRepository
+from learnwise.infrastructure.http_api import dependencies as http_api
 
 
 def get_container(request: Request) -> Container:
@@ -42,3 +44,14 @@ ProcessMessageServiceDep = Annotated[ProcessMessageService, Depends(get_process_
 ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
 ReviewRepositoryDep = Annotated[ReviewRepository, Depends(get_reviews_repository)]
 SampleRepositoryDep = Annotated[SampleRepository, Depends(get_samples_repository)]
+
+
+def bind_http_api(app: FastAPI) -> None:
+    """Make the HTTP API's dependencies resolve to the container's instances."""
+    app.dependency_overrides.update(
+        {
+            http_api.process_message_service: get_process_message_service,
+            http_api.review_service: get_review_service,
+            http_api.reviews_repository: get_reviews_repository,
+        }
+    )
