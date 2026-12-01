@@ -49,3 +49,9 @@ forbidden_modules = [
     "starlette",
     "uvicorn",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Domain is plain Python (no pydantic)"
+type = "forbidden"
+source_modules = ["learnwise.domain"]
+forbidden_modules = ["pydantic"]

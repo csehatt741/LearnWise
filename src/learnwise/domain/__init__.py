@@ -1,5 +1,27 @@
 """Domain layer: entities, value objects, domain services, domain events.
 
 Innermost layer. Depends on nothing else in the project and on no
-web/IO frameworks.
+frameworks (no web, no IO, no pydantic).
 """
+
+from learnwise.domain.errors import DomainError, InvalidStateTransition
+from learnwise.domain.model.classification import Category, Classification
+from learnwise.domain.model.prompts import PromptStatus, PromptVersion
+from learnwise.domain.model.reviews import Judgment, Review, ReviewStatus, Verdict
+from learnwise.domain.model.samples import Sample
+from learnwise.domain.services.prompt_evaluation import PromptEvaluationService
+
+__all__ = [
+    "Category",
+    "Classification",
+    "DomainError",
+    "InvalidStateTransition",
+    "Judgment",
+    "PromptEvaluationService",
+    "PromptStatus",
+    "PromptVersion",
+    "Review",
+    "ReviewStatus",
+    "Sample",
+    "Verdict",
+]
