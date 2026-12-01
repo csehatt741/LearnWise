@@ -18,6 +18,7 @@ from learnwise.app_host.main import create_app
 from learnwise.app_host.settings import Settings
 from learnwise.application.errors import ClassificationFailed
 from learnwise.domain import Category, PromptStatus, ReviewStage, ReviewStatus
+from learnwise.infrastructure.llm import OllamaLLMProvider
 from learnwise.infrastructure.sqlite import Database, SqlitePromptRepository
 from tests.application.fakes import ScriptedProvider
 
@@ -50,6 +51,89 @@ def settings(tmp_path: Path) -> Settings:
 def test_settings_read_database_path_from_env() -> None:
     assert Settings.from_env({"LEARNWISE_DATABASE_PATH": "/data/lw.db"}).database_path == "/data/lw.db"
     assert Settings.from_env({}).database_path == "learnwise.db"
+
+
+def test_settings_read_ollama_configuration_from_env() -> None:
+    settings = Settings.from_env(
+        {
+            "LEARNWISE_LLM_PROVIDER": "Ollama",
+            "LEARNWISE_OLLAMA_URL": "http://gpu-box:11434",
+            "LEARNWISE_CLASSIFIER_MODEL": "qwen3:1.7b",
+            "LEARNWISE_JUDGE_MODEL": "qwen3:8b",
+            "LEARNWISE_JUDGE_THINK": "high",
+            "LEARNWISE_LLM_TIMEOUT": "90",
+            "LEARNWISE_PROCESS_TIMEOUT": "45",
+        }
+    )
+    assert settings.llm_provider == "ollama"
+    assert settings.ollama_url == "http://gpu-box:11434"
+    assert (settings.classifier_model, settings.judge_model) == ("qwen3:1.7b", "qwen3:8b")
+    assert (settings.classifier_think, settings.judge_think) == (False, "high")
+    assert settings.llm_timeout_seconds == 90
+    assert settings.process_retry_policy.total_timeout == 45
+    assert settings.review.retry_policy.total_timeout == 180
+
+
+def test_settings_defaults_keep_llm_calls_off() -> None:
+    settings = Settings.from_env({})
+    assert settings.llm_provider == "none"
+    assert settings.classifier_think is False  # classification is fast without "thinking"
+    assert settings.judge_think is None
+    assert settings.ollama_url == "http://localhost:11434"
+
+
+@pytest.mark.parametrize(
+    ("value", "think"),
+    [("", None), ("true", True), ("FALSE", False), ("0", False), ("medium", "medium")],
+)
+def test_think_values_are_parsed(value: str, think: object) -> None:
+    assert Settings.from_env({"LEARNWISE_JUDGE_THINK": value}).judge_think == think
+
+
+def test_unknown_think_value_is_rejected() -> None:
+    with pytest.raises(ValueError, match="think"):
+        Settings.from_env({"LEARNWISE_CLASSIFIER_THINK": "maybe"})
+
+
+def test_unknown_llm_provider_is_rejected() -> None:
+    with pytest.raises(ValueError, match="LEARNWISE_LLM_PROVIDER"):
+        Settings.from_env({"LEARNWISE_LLM_PROVIDER": "openai"})
+
+
+async def test_ollama_providers_share_one_client() -> None:
+    providers = LLMProviders.from_settings(
+        Settings(
+            llm_provider="ollama",
+            classifier_model="small",
+            judge_model="big",
+            judge_think="high",
+        )
+    )
+    classifier, judge = providers.classifier, providers.judge
+    assert isinstance(classifier, OllamaLLMProvider) and isinstance(judge, OllamaLLMProvider)
+    assert classifier._client is judge._client
+    assert (classifier._model, classifier._think) == ("small", False)
+    assert (judge._model, judge._think) == ("big", "high")
+    assert providers.close is not None
+    await providers.close()
+
+
+def test_without_a_provider_setting_llm_calls_fail_fast() -> None:
+    providers = LLMProviders.from_settings(Settings())
+    assert providers.close is None
+    assert type(providers.classifier).__name__ == "UnavailableLLMProvider"
+
+
+async def test_container_closes_the_providers(settings: Settings) -> None:
+    closed: list[bool] = []
+
+    async def close() -> None:
+        closed.append(True)
+
+    provider = ScriptedProvider([])
+    container = await Container.create(settings, LLMProviders(provider, provider, close=close))
+    await container.close()
+    assert closed == [True]
 
 
 def test_routes_get_the_same_service_instances(settings: Settings) -> None:

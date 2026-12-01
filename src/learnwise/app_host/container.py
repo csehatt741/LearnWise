@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from learnwise.app_host.bootstrap import ensure_active_prompt
@@ -10,7 +11,11 @@ from learnwise.domain import (
     ReviewRepository,
     SampleRepository,
 )
-from learnwise.infrastructure.llm import UnavailableLLMProvider
+from learnwise.infrastructure.llm import (
+    OllamaLLMProvider,
+    UnavailableLLMProvider,
+    create_ollama_client,
+)
 from learnwise.infrastructure.scheduling import InProcessJobScheduler
 from learnwise.infrastructure.sqlite import (
     Database,
@@ -27,11 +32,24 @@ class LLMProviders:
 
     classifier: LLMProvider
     judge: LLMProvider
+    close: Callable[[], Awaitable[None]] | None = None
+    """Releases the providers' connections; called when the container closes."""
 
     @classmethod
     def unavailable(cls) -> "LLMProviders":
         provider = UnavailableLLMProvider()
         return cls(classifier=provider, judge=provider)
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "LLMProviders":
+        if settings.llm_provider == "ollama":
+            client = create_ollama_client(settings.ollama_url, settings.llm_timeout_seconds)
+            return cls(
+                classifier=OllamaLLMProvider(client, settings.classifier_model, settings.classifier_think),
+                judge=OllamaLLMProvider(client, settings.judge_model, settings.judge_think),
+                close=client.close,
+            )
+        return cls.unavailable()
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +71,7 @@ class Container:
     process_message_service: ProcessMessageService
     review_service: ReviewService
     scheduler: InProcessJobScheduler
+    providers: LLMProviders
 
     @classmethod
     async def create(cls, settings: Settings, providers: LLMProviders) -> "Container":
@@ -90,6 +109,7 @@ class Container:
                     settings=settings.review,
                 ),
                 scheduler=scheduler,
+                providers=providers,
             )
         except BaseException:
             await database.close()
@@ -101,4 +121,6 @@ class Container:
 
     async def close(self) -> None:
         await self.scheduler.stop()
+        if self.providers.close is not None:
+            await self.providers.close()
         await self.database.close()

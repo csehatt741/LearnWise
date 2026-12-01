@@ -14,10 +14,11 @@ def create_app(
     """Build the app. The container (database connection, repositories,
     services, background review jobs) is created at startup and closed at shutdown."""
     resolved_settings = settings or Settings.from_env()
-    resolved_providers = providers or LLMProviders.unavailable()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+        # Built per startup: the container closes the providers' connections at shutdown.
+        resolved_providers = providers or LLMProviders.from_settings(resolved_settings)
         container = await Container.create(resolved_settings, resolved_providers)
         app.state.container = container
         try:
