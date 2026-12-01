@@ -35,7 +35,7 @@ include_external_packages = true
 name = "Onion layers: outer layers may depend on inner layers, never the reverse"
 type = "layers"
 layers = [
-    "learnwise.host",
+    "learnwise.app_host",
     "learnwise.infrastructure",
     "learnwise.application",
     "learnwise.domain",

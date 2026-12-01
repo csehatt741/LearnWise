@@ -11,7 +11,7 @@ This creates `.venv` and installs the locked dependencies from `uv.lock`.
 ## Run
 
 ```bash
-uv run fastapi dev src/learnwise/host/main.py
+uv run fastapi dev src/learnwise/app_host/main.py
 ```
 
 Then open http://127.0.0.1:8000/docs
@@ -21,7 +21,7 @@ Then open http://127.0.0.1:8000/docs
 Onion / clean architecture under `src/learnwise/`. Dependencies point inward only:
 
 ```
-host  ->  infrastructure  ->  application  ->  domain
+app_host  ->  infrastructure  ->  application  ->  domain
 ```
 
 | Layer | Contents | May import |
@@ -29,7 +29,7 @@ host  ->  infrastructure  ->  application  ->  domain
 | `domain` | entities, value objects, domain services | nothing in the project |
 | `application` | use cases, DTOs, ports (interfaces) | `domain` |
 | `infrastructure` | adapters implementing ports (DB, external APIs) | `application`, `domain` |
-| `host` | FastAPI app, routers, DI wiring, config | everything |
+| `app_host` | FastAPI app, routers, DI wiring, config | everything |
 
 `domain` and `application` must not import `fastapi`, `starlette` or `uvicorn`.
 
