@@ -1,0 +1,14 @@
+[project]
+name = "learnwise"
+version = "0.1.0"
+description = "LearnWise API"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi[standard]>=0.165.0",
+    "pydantic>=2.14.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.2,<0.9"]
+build-backend = "uv_build"
