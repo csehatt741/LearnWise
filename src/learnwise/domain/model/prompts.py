@@ -5,6 +5,7 @@ from uuid import UUID
 
 
 class PromptStatus(StrEnum):
+    CANDIDATE = "candidate"
     ACTIVE = "active"
     RETIRED = "retired"
     REJECTED = "rejected"

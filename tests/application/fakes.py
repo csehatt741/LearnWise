@@ -2,10 +2,12 @@
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from typing import Any
+from uuid import UUID
 
-from learnwise.domain import PromptVersion, Sample
+from learnwise.domain import PromptStatus, PromptVersion, Review, ReviewItem, Sample
 
 HANG = object()
 """Provider outcome that never completes (to exercise timeouts)."""
@@ -46,20 +48,96 @@ class ScriptedProvider:
         return outcome
 
 
+class Crash(Exception):
+    """Simulates the process dying: not an LLM error, so nothing handles it."""
+
+
 class InMemoryPromptRepository:
-    def __init__(self, active: PromptVersion | None = None) -> None:
-        self.active = active
+    """`after` holds optional hooks run after a method completes, e.g.
+    `after["add"] = raise_crash` simulates a crash right after a write."""
+
+    def __init__(self, *prompts: PromptVersion | None) -> None:
+        self.prompts: dict[int, PromptVersion] = {p.version: p for p in prompts if p is not None}
+        self.after: dict[str, Callable[[], None]] = {}
+
+    def _hook(self, name: str) -> None:
+        if name in self.after:
+            self.after.pop(name)()
 
     async def get_active(self) -> PromptVersion | None:
-        return self.active
+        return next((p for p in self.prompts.values() if p.status is PromptStatus.ACTIVE), None)
+
+    async def get_by_version(self, version: int) -> PromptVersion | None:
+        return self.prompts.get(version)
+
+    async def get_by_review(self, review_id: UUID) -> PromptVersion | None:
+        return next((p for p in self.prompts.values() if p.review_id == review_id), None)
+
+    async def next_version(self) -> int:
+        return max(self.prompts, default=0) + 1
+
+    async def add(self, prompt: PromptVersion) -> None:
+        self.prompts[prompt.version] = prompt
+        self._hook("add")
+
+    async def promote(self, candidate_version: int, expected_active_version: int) -> bool:
+        active = await self.get_active()
+        if active is None or active.version != expected_active_version:
+            return False
+        self.prompts[active.version] = replace(active, status=PromptStatus.RETIRED)
+        candidate = self.prompts[candidate_version]
+        self.prompts[candidate_version] = replace(candidate, status=PromptStatus.ACTIVE)
+        self._hook("promote")
+        return True
+
+    async def reject(self, version: int) -> None:
+        self.prompts[version] = replace(self.prompts[version], status=PromptStatus.REJECTED)
+
+
+class InMemoryReviewRepository:
+    """Stores copies, like a database: changes to a Review object are only
+    visible after `save`, so a simulated crash loses unsaved work."""
+
+    def __init__(self) -> None:
+        self.reviews: dict[UUID, Review] = {}
+
+    async def add(self, review: Review) -> None:
+        self.reviews[review.id] = deepcopy(review)
+
+    async def save(self, review: Review) -> None:
+        assert review.id in self.reviews
+        self.reviews[review.id] = deepcopy(review)
+
+    async def get(self, review_id: UUID) -> Review | None:
+        review = self.reviews.get(review_id)
+        return deepcopy(review) if review is not None else None
+
+    async def list_unfinished(self) -> list[Review]:
+        unfinished = [r for r in self.reviews.values() if not r.is_finished]
+        return [deepcopy(r) for r in sorted(unfinished, key=lambda r: r.created_at)]
+
+    async def list_earlier_items(self, exclude_review_id: UUID, limit: int) -> list[ReviewItem]:
+        others = sorted(
+            (r for r in self.reviews.values() if r.id != exclude_review_id),
+            key=lambda r: r.created_at,
+            reverse=True,
+        )
+        return [i for r in others for i in reversed(r.items) if i.is_judged][:limit]
 
 
 class InMemorySampleRepository:
-    def __init__(self) -> None:
+    def __init__(self, reviews: InMemoryReviewRepository | None = None) -> None:
         self.samples: list[Sample] = []
+        self._reviews = reviews
 
     async def add(self, sample: Sample) -> None:
         self.samples.append(sample)
+
+    async def list_unreviewed(self, limit: int) -> list[Sample]:
+        reviews = self._reviews.reviews.values() if self._reviews else []
+        reviewed = {i.sample.id for r in reviews for i in r.items}
+        unreviewed = [s for s in self.samples if s.id not in reviewed]
+        return sorted(unreviewed, key=lambda s: s.created_at, reverse=True)[:limit]
 
 
 class InMemoryIdempotencyStore:

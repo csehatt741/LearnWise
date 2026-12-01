@@ -7,9 +7,9 @@ frameworks (no web, no IO, no pydantic).
 from learnwise.domain.errors import DomainError, InvalidStateTransition
 from learnwise.domain.model.classification import Category, Classification
 from learnwise.domain.model.prompts import PromptStatus, PromptVersion
-from learnwise.domain.model.reviews import Judgment, Review, ReviewStatus, Verdict
+from learnwise.domain.model.reviews import Judgment, Review, ReviewItem, ReviewStatus, Verdict
 from learnwise.domain.model.samples import Sample
-from learnwise.domain.repositories import PromptRepository, SampleRepository
+from learnwise.domain.repositories import PromptRepository, ReviewRepository, SampleRepository
 from learnwise.domain.services.prompt_evaluation import PromptEvaluationService
 
 __all__ = [
@@ -23,6 +23,8 @@ __all__ = [
     "PromptStatus",
     "PromptVersion",
     "Review",
+    "ReviewItem",
+    "ReviewRepository",
     "ReviewStatus",
     "Sample",
     "SampleRepository",
