@@ -1,0 +1,27 @@
+{
+  "title": "Idempotency-Key reused for another message (409)",
+  "description": "A key identifies one request; reusing it for a different message is rejected.",
+  "request": {
+    "method": "POST",
+    "path": "/process",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "example-04",
+      "Idempotency-Key": "order-1001"
+    },
+    "body": {
+      "message": "Where does Arsenal play its home games?"
+    }
+  },
+  "response": {
+    "status": 409,
+    "headers": {
+      "x-request-id": "example-04"
+    },
+    "body": {
+      "code": "idempotency_conflict",
+      "detail": "idempotency key 'order-1001' was already used for a different message"
+    }
+  },
+  "curl": "curl -i -X POST http://127.0.0.1:8000/process -H 'Content-Type: application/json' -H 'X-Request-ID: example-04' -H 'Idempotency-Key: order-1001' -d '{\"message\": \"Where does Arsenal play its home games?\"}'"
+}

@@ -1,0 +1,26 @@
+{
+  "title": "No LLM provider configured (502)",
+  "description": "The provider rejects the call (here: none configured). Permanent errors are not retried.",
+  "request": {
+    "method": "POST",
+    "path": "/process",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "example-10"
+    },
+    "body": {
+      "message": "Who won the final?"
+    }
+  },
+  "response": {
+    "status": 502,
+    "headers": {
+      "x-request-id": "example-10"
+    },
+    "body": {
+      "code": "llm_rejected",
+      "detail": "classification failed: no LLM provider is configured"
+    }
+  },
+  "curl": "curl -i -X POST http://127.0.0.1:8000/process -H 'Content-Type: application/json' -H 'X-Request-ID: example-10' -d '{\"message\": \"Who won the final?\"}'"
+}

@@ -154,3 +154,13 @@ async def test_latency_is_added_to_every_call() -> None:
         system_prompt="s", user_prompt="u", json_schema={"title": "ClassificationOutput"}
     )
     assert delays == [1.5]
+
+
+async def test_trigger_words_force_a_failure_on_every_attempt() -> None:
+    provider = FakeLLMProvider()
+    schema = {"title": "ClassificationOutput"}
+    for _ in range(3):
+        with pytest.raises(LlmTransientError, match="#outage"):
+            await provider.generate_structured(system_prompt="s", user_prompt="Who won? #outage", json_schema=schema)
+        reply = await provider.generate_structured(system_prompt="s", user_prompt="Who won? #invalid", json_schema=schema)
+        assert reply.content == "Sorry, I cannot answer in JSON right now."

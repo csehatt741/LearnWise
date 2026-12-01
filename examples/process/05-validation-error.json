@@ -1,0 +1,38 @@
+{
+  "title": "Invalid input (422)",
+  "description": "An empty message is rejected before any LLM call.",
+  "request": {
+    "method": "POST",
+    "path": "/process",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "example-05"
+    },
+    "body": {
+      "message": ""
+    }
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "x-request-id": "example-05"
+    },
+    "body": {
+      "detail": [
+        {
+          "type": "string_too_short",
+          "loc": [
+            "body",
+            "message"
+          ],
+          "msg": "String should have at least 1 character",
+          "input": "",
+          "ctx": {
+            "min_length": 1
+          }
+        }
+      ]
+    }
+  },
+  "curl": "curl -i -X POST http://127.0.0.1:8000/process -H 'Content-Type: application/json' -H 'X-Request-ID: example-05' -d '{\"message\": \"\"}'"
+}

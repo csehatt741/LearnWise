@@ -1,0 +1,28 @@
+{
+  "title": "Correct after the review promoted prompt v2",
+  "description": "The same kind of question after the review: classified as player_information with the promoted prompt v2.",
+  "request": {
+    "method": "POST",
+    "path": "/process",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "example-07"
+    },
+    "body": {
+      "message": "Is Mbappe's injury serious?"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-request-id": "example-07"
+    },
+    "body": {
+      "sample_id": "617df8fc-d29b-4bc8-9c6e-cdb601cf160a",
+      "category": "player_information",
+      "prompt_version": 2,
+      "created_at": "2026-12-01T16:01:12.437007Z"
+    }
+  },
+  "curl": "curl -i -X POST http://127.0.0.1:8000/process -H 'Content-Type: application/json' -H 'X-Request-ID: example-07' -d '{\"message\": \"Is Mbappe's injury serious?\"}'"
+}

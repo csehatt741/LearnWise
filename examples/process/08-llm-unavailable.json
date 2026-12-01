@@ -1,0 +1,27 @@
+{
+  "title": "LLM provider down (503 + Retry-After)",
+  "description": "Every attempt fails like an outage. The service retries with backoff, then gives up within its time budget: 503 with Retry-After, nothing stored.",
+  "request": {
+    "method": "POST",
+    "path": "/process",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "example-08"
+    },
+    "body": {
+      "message": "Who won the final?"
+    }
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "retry-after": "5",
+      "x-request-id": "example-08"
+    },
+    "body": {
+      "code": "llm_unavailable",
+      "detail": "classification failed: simulated provider outage (fake LLM)"
+    }
+  },
+  "curl": "curl -i -X POST http://127.0.0.1:8000/process -H 'Content-Type: application/json' -H 'X-Request-ID: example-08' -d '{\"message\": \"Who won the final?\"}'"
+}

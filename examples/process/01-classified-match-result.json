@@ -1,0 +1,28 @@
+{
+  "title": "Classified: match result",
+  "description": "A football question is classified with the active prompt (v1) and stored as a sample.",
+  "request": {
+    "method": "POST",
+    "path": "/process",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "example-01"
+    },
+    "body": {
+      "message": "Who won the Champions League final in 2024?"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-request-id": "example-01"
+    },
+    "body": {
+      "sample_id": "29554d7e-bee2-41da-abad-7e1b93659d19",
+      "category": "match_result",
+      "prompt_version": 1,
+      "created_at": "2026-12-01T16:01:12.034532Z"
+    }
+  },
+  "curl": "curl -i -X POST http://127.0.0.1:8000/process -H 'Content-Type: application/json' -H 'X-Request-ID: example-01' -d '{\"message\": \"Who won the Champions League final in 2024?\"}'"
+}

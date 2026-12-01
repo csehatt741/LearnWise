@@ -11,8 +11,8 @@ background review jobs) with the fake LLM provider, and shows:
 
 Observability artifacts (see docs/observability/):
 
-    uv run python -m learnwise.app_host.demo --log-file session.log \
-        --trace-file review-trace.json --fault-rate 0.1 --seed 3
+    uv run python -m learnwise.app_host.demo --log-file demo.log \
+        --trace-file demo-trace.json --fault-rate 0.1 --seed 3
 
 `--log-file` writes the session's JSON logs, `--trace-file` the full trace of
 the promoting review (GET /reviews/{id}/trace), and `--fault-rate` makes that

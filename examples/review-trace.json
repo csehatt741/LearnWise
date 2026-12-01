@@ -1,13 +1,13 @@
 {
-  "review_id": "deba48b5-a0de-48fe-9d1d-ca904d8d041c",
+  "review_id": "efe37d41-4a73-4243-91db-b7cbcfe9c3bb",
   "status": "completed",
   "stage": "done",
   "attempts": 1,
-  "created_at": "2026-12-01T15:17:29.955265Z",
-  "finished_at": "2026-12-01T15:17:30.050991Z",
+  "created_at": "2026-12-01T16:01:15.875623Z",
+  "finished_at": "2026-12-01T16:01:16.075781Z",
   "samples_reviewed": [
     {
-      "sample_id": "2334f02a-e6b3-4dd9-a164-fba079bbe6b0",
+      "sample_id": "bfc7202e-dbe2-4e8e-a885-fdbefb4f00b0",
       "input": "What is the weather in Madrid?",
       "output": "other",
       "prompt_version": 1,
@@ -16,7 +16,7 @@
       "rationale": "matches the rules"
     },
     {
-      "sample_id": "87bcbda5-608f-44ad-82eb-510cd86ee04e",
+      "sample_id": "6383733f-260d-4c53-9177-d1cff8882255",
       "input": "How old is Lamine Yamal?",
       "output": "player_information",
       "prompt_version": 1,
@@ -25,7 +25,7 @@
       "rationale": "matches the rules"
     },
     {
-      "sample_id": "3d92bd90-1987-4423-bbd7-4380ed57f1ef",
+      "sample_id": "507888d0-804e-4e46-baa6-2c271736c2ce",
       "input": "When will Saka recover from his injury?",
       "output": "other",
       "prompt_version": 1,
@@ -34,7 +34,7 @@
       "rationale": "this question is player_information"
     },
     {
-      "sample_id": "bba1bebc-9d4f-4ee5-bfe0-bafa64f057c6",
+      "sample_id": "92d6afef-c32e-4c31-b926-dd24917ef0bc",
       "input": "Did Liverpool beat Chelsea yesterday?",
       "output": "match_result",
       "prompt_version": 1,
@@ -54,26 +54,25 @@
   },
   "evaluation": {
     "sample_ids": [
-      "a264f8f7-662b-41b2-895c-bc8cc3830f67",
-      "26f00d65-8019-4e3d-a595-9cf38faafd03",
-      "1677cdeb-a10f-44b0-8f4a-a9526520fd9e",
-      "c545d1df-d245-445f-b8a0-5e6b224f6548",
-      "02bf7dbe-129f-457a-b541-98ed8dcc4fb8",
-      "f56e3983-da9d-44a4-b261-aafabe774842",
-      "4e61803a-f7c9-4970-a179-466145cd8fd1"
+      "2bc64f5f-acb8-42d5-bd62-1cb25c627c5b",
+      "009463fc-83a9-41ac-b454-ae0f9f105aa2",
+      "f605885e-8fc1-4b67-9047-ca550714966e",
+      "faaf118d-6c40-440a-90fa-967f96353539",
+      "7ae232b3-34e2-445c-ace1-cb9a1795d270",
+      "61927ea9-9a89-480c-9483-9731aab32368"
     ],
-    "baseline_score": 0.8571428571428571,
+    "baseline_score": 0.8333333333333334,
     "candidate_score": 1.0
   },
   "decision": {
     "outcome": "promoted",
     "promoted": true,
-    "reason": "promoted: candidate 100% vs baseline 86% on 7 earlier samples",
+    "reason": "promoted: candidate 100% vs baseline 83% on 6 earlier samples",
     "error": null
   },
   "llm_calls": [
     {
-      "at": "2026-12-01T15:17:29.984929Z",
+      "at": "2026-12-01T16:01:15.890304Z",
       "purpose": "judge",
       "model": "fake",
       "outcome": "ok",
@@ -85,7 +84,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:29.986927Z",
+      "at": "2026-12-01T16:01:15.890304Z",
       "purpose": "judge",
       "model": "fake",
       "outcome": "ok",
@@ -97,11 +96,11 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:29.988759Z",
+      "at": "2026-12-01T16:01:15.890304Z",
       "purpose": "judge",
       "model": "fake",
       "outcome": "ok",
-      "latency_ms": 0.7,
+      "latency_ms": 0.4,
       "input_tokens": 199,
       "output_tokens": 30,
       "stage": "judge",
@@ -109,7 +108,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:29.988759Z",
+      "at": "2026-12-01T16:01:15.890304Z",
       "purpose": "judge",
       "model": "fake",
       "outcome": "ok",
@@ -121,7 +120,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.001166Z",
+      "at": "2026-12-01T16:01:15.905885Z",
       "purpose": "propose",
       "model": "fake",
       "outcome": "ok",
@@ -133,11 +132,11 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.016494Z",
+      "at": "2026-12-01T16:01:15.921556Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
-      "latency_ms": 0.3,
+      "latency_ms": 0.5,
       "input_tokens": 124,
       "output_tokens": 8,
       "stage": "evaluate",
@@ -145,7 +144,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:15.922772Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -157,7 +156,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:15.924770Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -169,7 +168,19 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:15.925642Z",
+      "purpose": "evaluate",
+      "model": "fake",
+      "outcome": "transient_error",
+      "latency_ms": 0.3,
+      "input_tokens": null,
+      "output_tokens": null,
+      "stage": "evaluate",
+      "request_id": null,
+      "error": "LlmTransientError: simulated provider outage (fake LLM)"
+    },
+    {
+      "at": "2026-12-01T16:01:16.050214Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -181,7 +192,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:16.050214Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -193,11 +204,11 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:16.055912Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
-      "latency_ms": 0.4,
+      "latency_ms": 0.3,
       "input_tokens": 121,
       "output_tokens": 9,
       "stage": "evaluate",
@@ -205,19 +216,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
-      "purpose": "evaluate",
-      "model": "fake",
-      "outcome": "ok",
-      "latency_ms": 0.3,
-      "input_tokens": 124,
-      "output_tokens": 8,
-      "stage": "evaluate",
-      "request_id": null,
-      "error": null
-    },
-    {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:16.058684Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -229,7 +228,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:16.058684Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -241,7 +240,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:16.058684Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -253,7 +252,7 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.017765Z",
+      "at": "2026-12-01T16:01:16.058684Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
@@ -265,11 +264,11 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.026322Z",
+      "at": "2026-12-01T16:01:16.058684Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
-      "latency_ms": 0.3,
+      "latency_ms": 0.4,
       "input_tokens": 133,
       "output_tokens": 6,
       "stage": "evaluate",
@@ -277,25 +276,13 @@
       "error": null
     },
     {
-      "at": "2026-12-01T15:17:30.026322Z",
+      "at": "2026-12-01T16:01:16.058684Z",
       "purpose": "evaluate",
       "model": "fake",
       "outcome": "ok",
       "latency_ms": 0.3,
       "input_tokens": 134,
       "output_tokens": 9,
-      "stage": "evaluate",
-      "request_id": null,
-      "error": null
-    },
-    {
-      "at": "2026-12-01T15:17:30.033398Z",
-      "purpose": "evaluate",
-      "model": "fake",
-      "outcome": "ok",
-      "latency_ms": 0.3,
-      "input_tokens": 136,
-      "output_tokens": 8,
       "stage": "evaluate",
       "request_id": null,
       "error": null

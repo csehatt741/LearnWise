@@ -15,7 +15,9 @@ error, a better prompt is proposed, promoted, and the next request is right.
 
 Fault injection makes failure handling demonstrable too: a share of calls can
 fail as a transient outage or return invalid JSON, and every call can be slowed.
-A seed makes all of it reproducible.
+A seed makes all of it reproducible. For a specific request, a trigger word in
+the message forces a failure on every attempt: `#outage` (provider down) or
+`#invalid` (unusable output). Such requests fail, so they never become samples.
 """
 
 import asyncio
@@ -26,6 +28,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from learnwise.application.clients.llm import LlmPermanentError, LlmReply, LlmTransientError
+
+
+OUTAGE_TRIGGER = "#outage"
+INVALID_TRIGGER = "#invalid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +103,10 @@ class FakeLLMProvider:
     ) -> str:
         if self._faults.latency_seconds:
             await self._sleep(self._faults.latency_seconds)
+        if OUTAGE_TRIGGER in user_prompt:
+            raise LlmTransientError("simulated provider outage (fake LLM, #outage)")
+        if INVALID_TRIGGER in user_prompt:
+            return "Sorry, I cannot answer in JSON right now."
         roll = self._random.random()
         if roll < self._faults.failure_rate:
             raise LlmTransientError("simulated provider outage (fake LLM)")

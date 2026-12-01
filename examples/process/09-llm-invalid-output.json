@@ -1,0 +1,26 @@
+{
+  "title": "LLM keeps returning unusable output (502)",
+  "description": "The reply never matches the JSON schema; after retries the request fails with 502.",
+  "request": {
+    "method": "POST",
+    "path": "/process",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "example-09"
+    },
+    "body": {
+      "message": "Who won the final?"
+    }
+  },
+  "response": {
+    "status": 502,
+    "headers": {
+      "x-request-id": "example-09"
+    },
+    "body": {
+      "code": "llm_invalid_output",
+      "detail": "classification failed: ClassificationOutput: 1 validation error(s)"
+    }
+  },
+  "curl": "curl -i -X POST http://127.0.0.1:8000/process -H 'Content-Type: application/json' -H 'X-Request-ID: example-09' -d '{\"message\": \"Who won the final?\"}'"
+}

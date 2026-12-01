@@ -11,20 +11,17 @@ by Prometheus if you have one.
 | What happened to review Y? | `GET /reviews/{id}/trace`, and logs filtered by `review_id` |
 | How is the service doing? | `GET /metrics` (Prometheus) and `GET /stats` (LLM usage from the database) |
 
-The two files next to this README come from one demo session. It ran with
-the fake LLM and 10% simulated provider outages, so it includes retries:
+Recorded examples, from one real session of the service (fake LLM, with 10%
+simulated provider outages, so it includes retries), are in [`examples/`](../../examples/README.md):
 
-- [`session.log`](session.log): the session's logs, one JSON object per line.
-- [`review-trace.json`](review-trace.json): the full trace of the review that
-  promoted a new prompt. It shows the samples reviewed, the proposed prompt
-  change (with a diff), the evaluation, the decision, and every LLM call.
+- [`examples/session.log`](../../examples/session.log): the session's logs, one JSON
+  object per line, from `app.started` to `app.stopped`.
+- [`examples/review-trace.json`](../../examples/review-trace.json): the full trace of
+  the review in that session that promoted a new prompt. It shows the samples
+  reviewed, the proposed prompt change (with a diff), the evaluation, the decision,
+  and every LLM call.
 
-Regenerate both with:
-
-```bash
-uv run python -m learnwise.app_host.demo --log-file docs/observability/session.log \
-    --trace-file docs/observability/review-trace.json --fault-rate 0.1 --seed 13
-```
+Regenerate both with `uv run python examples/record_session.py`.
 
 ## Building blocks
 
@@ -53,18 +50,18 @@ The caller has the id from the `X-Request-ID` response header, or sent its own.
 Filter the logs by it:
 
 ```bash
-grep '"request_id": "af5be156ed8549dcb873646082d59917"' docs/observability/session.log
+grep '"request_id": "session-16"' examples/session.log
 ```
 
 From the session, this classification hit a simulated outage, was retried,
 and succeeded:
 
 ```json
-{"event": "llm.call", "request_id": "af5be156…", "purpose": "classify", "model": "fake", "outcome": "transient_error", "latency_ms": 0.5, "error": "LlmTransientError: simulated provider outage (fake LLM)"}
-{"event": "retry", "request_id": "af5be156…", "attempt": 1, "max_attempts": 3, "delay_s": 0.005, "error": "LlmTransientError"}
-{"event": "llm.call", "request_id": "af5be156…", "purpose": "classify", "model": "fake", "outcome": "ok", "latency_ms": 0.9, "input_tokens": 119, "output_tokens": 9}
-{"event": "process.classified", "request_id": "af5be156…", "sample_id": "87bcbda5-…", "category": "player_information", "prompt_version": 1, "message_chars": 24, "duration_ms": 17.2}
-{"event": "http.request", "request_id": "af5be156…", "method": "POST", "route": "/process", "status": 200, "duration_ms": 19.5}
+{"event": "llm.call", "request_id": "session-16", "purpose": "classify", "model": "fake", "outcome": "transient_error", "latency_ms": 0.4, "error": "LlmTransientError: simulated provider outage (fake LLM)"}
+{"event": "retry", "request_id": "session-16", "attempt": 1, "max_attempts": 3, "delay_s": 0.018, "error": "LlmTransientError"}
+{"event": "llm.call", "request_id": "session-16", "purpose": "classify", "model": "fake", "outcome": "ok", "latency_ms": 0.5, "input_tokens": 120, "output_tokens": 6}
+{"event": "process.classified", "request_id": "session-16", "sample_id": "bfc7202e-…", "category": "other", "prompt_version": 1, "message_chars": 30, "duration_ms": 10.4}
+{"event": "http.request", "request_id": "session-16", "method": "POST", "route": "/process", "status": 200, "duration_ms": 11.3}
 ```
 
 A failed request ends in `process.failed` with a `code`. The HTTP error body
@@ -78,7 +75,7 @@ directly: `SELECT * FROM llm_calls WHERE request_id = '…' ORDER BY at`.
 curl http://127.0.0.1:8000/reviews/<review_id>/trace
 ```
 
-[`review-trace.json`](review-trace.json) shows such a trace. It contains:
+[`examples/review-trace.json`](../../examples/review-trace.json) shows such a trace. It contains:
 
 - **`samples_reviewed`**: each sample with the classifier's answer, the prompt
   version that produced it, and the judge's verdict, expected answer and
@@ -94,9 +91,9 @@ curl http://127.0.0.1:8000/reviews/<review_id>/trace
   +Questions about injuries are player_information.
   ```
 - **`evaluation`**: the earlier samples both prompts were scored on, with the
-  scores (baseline 0.857, candidate 1.0).
+  scores (baseline 0.833, candidate 1.0).
 - **`decision`**: `{"outcome": "promoted", "promoted": true, "reason": "promoted:
-  candidate 100% vs baseline 86% on 7 earlier samples"}`. A rejected candidate
+  candidate 100% vs baseline 83% on 6 earlier samples"}`. A rejected candidate
   shows `not_promoted` and the reason. A failed review shows `failed` and the
   `error`.
 - **`llm_calls`**: every judge, propose and evaluate call, with its stage,
@@ -141,6 +138,8 @@ Suggested alerts:
 
 | Event | Fields |
 |---|---|
+| `app.started` | llm_provider, classifier_model, judge_model, database, schema_version, active_prompt_version, resumed_reviews |
+| `app.stopped` | uptime_s |
 | `http.request` | method, route, status, duration_ms |
 | `process.classified` | sample_id, category, prompt_version, message_chars, idempotent, duration_ms |
 | `process.replayed` | sample_id (same idempotency key, no LLM call) |

@@ -68,6 +68,9 @@ Without `LEARNWISE_LLM_PROVIDER`, the service starts but every LLM call fails fa
 
 Interactive documentation (OpenAPI): http://127.0.0.1:8000/docs
 
+Recorded requests and responses, including failure cases and a full review trace, are in
+[`examples/`](examples/README.md).
+
 | Method & path | Purpose | Success |
 |---|---|---|
 | [`POST /process`](#post-process) | classify a message, store it as a sample | `200` |
@@ -200,7 +203,7 @@ Poll the `Location` until `status` is `completed` or `failed`.
 
 A full audit of one review: the samples reviewed, the proposed prompt change, the evaluation,
 the promote or reject decision, and every LLM call the review made.
-[docs/observability/review-trace.json](docs/observability/review-trace.json) is a complete example.
+[examples/review-trace.json](examples/review-trace.json) is a complete example.
 Shortened:
 
 ```json
@@ -306,7 +309,7 @@ request or review id it belongs to. Every LLM call is stored, with its latency, 
 tokens. The trace, stats and metrics endpoints are described under [API](#api).
 
 See [docs/observability](docs/observability/README.md) for how to trace a request or a review.
-That folder also has an example session log and review trace.
+[`examples/`](examples/README.md) has the logs of one session and a full review trace.
 
 ## Testing
 
