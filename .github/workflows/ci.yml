@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (mocked LLM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # No test talks to a real LLM: they use the built-in fake provider and the
+      # fakes in tests/. The live Ollama test stays skipped (opt-in only).
+      LEARNWISE_LLM_PROVIDER: fake
+      LEARNWISE_TEST_OLLAMA: "0"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12 and locked dependencies
+        run: uv sync --locked
+
+      - name: Architecture rules (import-linter)
+        run: uv run lint-imports
+
+      - name: Unit, service and integration tests
+        run: uv run pytest --ignore=tests/e2e -W error --junitxml=reports/tests.xml
+
+      - name: End-to-end failure scenarios
+        run: uv run pytest tests/e2e -W error -v --junitxml=reports/e2e.xml
+
+      - name: Demo runs without a real LLM
+        run: uv run python -m learnwise.app_host.demo
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: reports/
+          if-no-files-found: ignore

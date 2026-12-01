@@ -84,6 +84,47 @@ tokens. Endpoints:
 See [docs/observability](docs/observability/README.md) for how to trace a request or a review.
 That folder also has an example session log and review trace.
 
+## Testing
+
+No test calls a real LLM. They use the deterministic fake provider, or scripted fakes.
+
+```bash
+uv run pytest                 # everything (about 15 s)
+uv run pytest tests/e2e       # end-to-end failure scenarios only
+```
+
+| Folder | What it proves |
+|---|---|
+| `tests/unit` | domain rules, retry, LLM client and providers, logging, middleware |
+| `tests/application` | services with in-memory fakes (idempotency, retries, review stages, crash recovery) |
+| `tests/integration` | SQLite repositories, host wiring, HTTP API, observability, the demo |
+| `tests/e2e` | the failure scenarios, end to end: the real app over HTTP with a real SQLite file and background jobs, with only the LLM replaced |
+
+The end-to-end suite (`tests/e2e/test_failure_scenarios.py`) covers:
+
+- **Retries from callers:**
+  - an idempotent retry returns the original sample;
+  - a reused key for another message gives 409;
+  - concurrent duplicates store a single sample.
+- **LLM failures:**
+  - a transient error or invalid output is retried transparently;
+  - an outage gives 503 + `Retry-After` and stores nothing;
+  - persistently invalid output gives 502;
+  - a rejected request fails fast without retrying;
+  - a hanging LLM is cut off by the time budget;
+  - the real Ollama adapter with Ollama down gives 503;
+  - no active prompt gives 503.
+- **Reviews:**
+  - a review request returns at once and is never duplicated;
+  - a crash mid-review is resumed after a restart, without re-judging;
+  - a review that keeps crashing fails after the maximum attempts;
+  - an LLM failure fails the review and rejects its candidate;
+  - transient errors during a review are retried.
+
+**CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the import rules, all tests
+(the end-to-end suite as its own step) and the demo, all with the fake LLM. It uploads the
+JUnit reports.
+
 ## Architecture
 
 Onion / clean architecture under `src/learnwise/`. Dependencies point inward only:
