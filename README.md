@@ -1,5 +1,19 @@
 # LearnWise
 
+## System description
+
+This system classifies football match related user messages. After collecting multiple samples the performance of the classification can be reviewed and gradually improved by another more capable LLM, which tries to find and figure out better performing system prompts.
+
+## End-to-end working
+
+### Process messages
+
+User messages are sent to the `POST /process` endpoint, which passes them to the `ProcessMessageService`. The service is responsible for invoking the LLM and handling error scenarios. Results are stored in a local SQLite database.
+
+### Review samples
+
+After collecting samples, the review workflow is initiated by invoking the `POST /reviews` endpoint, which starts the long-running review workflow. The `JobScheduler` is responsible for advancing the workflow stages. The current state is persisted with the domain model, so the workflow can be executed reliably.
+
 ## Setup (Python 3.12, [uv](https://docs.astral.sh/uv/))
 
 ```bash
@@ -50,6 +64,220 @@ To demonstrate failure handling, inject faults:
 
 Without `LEARNWISE_LLM_PROVIDER`, the service starts but every LLM call fails fast.
 
+## API
+
+Interactive documentation (OpenAPI): http://127.0.0.1:8000/docs
+
+| Method & path | Purpose | Success |
+|---|---|---|
+| [`POST /process`](#post-process) | classify a message, store it as a sample | `200` |
+| [`POST /reviews`](#post-reviews) | start a review in the background | `202` + `Location` |
+| [`GET /reviews/{review_id}`](#get-reviewsreview_id) | the state and result of a review | `200` |
+| [`GET /reviews/{review_id}/trace`](#get-reviewsreview_idtrace) | everything a review did (samples, prompt diff, decision, LLM calls) | `200` |
+| [`GET /stats`](#get-stats) | LLM usage over a time window, from the database | `200` |
+| [`GET /metrics`](#get-metrics) | Prometheus metrics | `200` |
+| `GET /health` | liveness: `{"status": "ok"}` | `200` |
+
+**Shared behaviour:**
+
+- **Request ids.** Every response has an `X-Request-ID` header. Send your own (1–64 characters
+  from `A-Z a-z 0-9 _ . -`) to correlate with your logs, or the service generates one. All log
+  lines and LLM calls of the request carry it.
+- **Errors** have a stable `code` to branch on, and a readable `detail`:
+  ```json
+  {"code": "llm_unavailable", "detail": "classification failed: simulated provider outage (fake LLM)"}
+  ```
+  Invalid requests (`422`) use FastAPI's standard validation body: `{"detail": [{"type", "loc", "msg", ...}]}`.
+- **Whether to retry:**
+  - `503`: yes, after the `Retry-After` seconds.
+  - `502`: this message cannot be processed right now. Retry later, or alert.
+  - `409` and `422`: no, fix the request.
+
+### `POST /process`
+
+Classifies a football question into `match_result`, `player_information`, `team_information`
+or `other`, using the active prompt version. The LLM output is validated against a JSON schema,
+and the result is stored as a sample.
+
+```bash
+curl -X POST http://127.0.0.1:8000/process \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-42" \
+  -d '{"message": "Who won the Champions League final in 2024?"}'
+```
+
+```json
+{
+  "sample_id": "eb2de202-cc66-4a8c-998e-9bfb9d7b85ad",
+  "category": "match_result",
+  "prompt_version": 1,
+  "created_at": "2026-12-01T15:44:57.594402Z"
+}
+```
+
+| Input | Rules |
+|---|---|
+| body `message` | required string, 1–2000 characters. No other fields are allowed. |
+| header `Idempotency-Key` | optional, 1–200 characters. A retry with the same key returns the original sample without calling the LLM again. |
+
+| Status | `code` | When |
+|---|---|---|
+| `200` | | classified, or replayed for a repeated `Idempotency-Key` |
+| `409` | `idempotency_conflict` | the key was already used for a different message |
+| `422` | (validation) | empty, too long or extra fields, or an invalid key |
+| `502` | `llm_invalid_output` | the LLM kept returning output that does not match the schema, after retries |
+| `502` | `llm_rejected` | the provider rejected the request, or no LLM provider is configured (not retried) |
+| `503` | `llm_unavailable` | the LLM is down, rate limited or too slow (retries and time budget exhausted). Has `Retry-After`. |
+| `503` | `no_active_prompt` | no prompt version is active. Has `Retry-After`. |
+
+Transient failures and invalid output are retried automatically, with backoff, within
+`LEARNWISE_PROCESS_TIMEOUT`. The caller only sees an error once that budget is used up.
+
+### `POST /reviews`
+
+Starts the improvement loop in the background and returns at once. If a review is already queued
+or running, that review is returned, so repeating the call never starts a second one.
+
+```bash
+curl -i -X POST http://127.0.0.1:8000/reviews
+```
+
+```http
+HTTP/1.1 202 Accepted
+Location: http://127.0.0.1:8000/reviews/428576b7-bac0-49d7-9d58-ab79da1b9498
+
+{"review_id": "428576b7-bac0-49d7-9d58-ab79da1b9498", "status": "queued", "stage": "start"}
+```
+
+A review moves through `start → judge → propose → evaluate → decide → done`. Each stage is saved
+before the next one runs, so a review interrupted by a restart continues where it stopped.
+Poll the `Location` until `status` is `completed` or `failed`.
+
+### `GET /reviews/{review_id}`
+
+```json
+{
+  "review_id": "1829a82e-495b-48ca-b4b9-4c9c63549af8",
+  "status": "completed",
+  "stage": "done",
+  "attempts": 1,
+  "created_at": "2026-12-01T15:44:57.721191Z",
+  "finished_at": "2026-12-01T15:44:57.810581Z",
+  "baseline_version": 1,
+  "candidate_version": 2,
+  "baseline_score": 0.857,
+  "candidate_score": 1.0,
+  "promoted": true,
+  "reason": "promoted: candidate 100% vs baseline 86% on 7 earlier samples",
+  "error": null,
+  "items": [
+    {
+      "sample_id": "c452c329-f27b-40c2-8f2e-79dbdb813737",
+      "input": "When will Saka recover from his injury?",
+      "output": "other",
+      "prompt_version": 1,
+      "verdict": "incorrect",
+      "expected": "player_information",
+      "rationale": "this question is player_information"
+    }
+  ],
+  "evaluation_sample_ids": ["eb2de202-…", "6272225e-…"]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `status` | `queued`, `running`, `completed` or `failed` |
+| `stage` | the next stage to run (`done` when finished) |
+| `attempts` | how many times the review was started or resumed. After 3 interrupted attempts it is failed. |
+| `items` | the reviewed samples, with the judge's `verdict`, `expected` category and `rationale` (`null` until judged) |
+| `promoted`, `reason` | the decision. Reasons include `no samples to review`, `no errors found`, `not enough earlier judged samples …`, `promoted: …` and `not promoted: performed worse …`. |
+| `error` | why a `failed` review failed |
+
+`404` with `code: review_not_found` for an unknown id, and `422` for an id that is not a UUID.
+
+### `GET /reviews/{review_id}/trace`
+
+A full audit of one review: the samples reviewed, the proposed prompt change, the evaluation,
+the promote or reject decision, and every LLM call the review made.
+[docs/observability/review-trace.json](docs/observability/review-trace.json) is a complete example.
+Shortened:
+
+```json
+{
+  "review_id": "1829a82e-495b-48ca-b4b9-4c9c63549af8",
+  "status": "completed",
+  "samples_reviewed": [{"input": "When will Saka recover from his injury?", "output": "other", "verdict": "incorrect", "expected": "player_information", "...": "..."}],
+  "prompt_change": {
+    "baseline_version": 1,
+    "candidate_version": 2,
+    "candidate_status": "active",
+    "reason": "Added guidance for misclassified questions: Questions about injuries are player_information.",
+    "baseline_instructions": "…",
+    "candidate_instructions": "…",
+    "diff": "--- prompt v1\n+++ prompt v2\n@@ -4,3 +4,4 @@\n ...\n+Questions about injuries are player_information."
+  },
+  "evaluation": {"sample_ids": ["eb2de202-…"], "baseline_score": 0.857, "candidate_score": 1.0},
+  "decision": {"outcome": "promoted", "promoted": true, "reason": "promoted: candidate 100% vs baseline 86% on 7 earlier samples", "error": null},
+  "llm_calls": [{"at": "2026-12-01T15:44:57.741072Z", "purpose": "judge", "model": "fake", "outcome": "ok", "latency_ms": 0.5, "input_tokens": 196, "output_tokens": 22, "stage": "judge", "request_id": null, "error": null}]
+}
+```
+
+`decision.outcome` is one of `promoted`, `not_promoted`, `no_errors`, `no_samples`,
+`not_enough_labels` or `failed`. `prompt_change.candidate_status` is `active` once promoted, or
+`rejected` when the candidate was worse, the active prompt changed meanwhile, or the review
+failed.
+
+### `GET /stats`
+
+LLM usage over the last `window_minutes` (1–10080, default 60), computed from the stored
+LLM call log, so it survives restarts.
+
+```bash
+curl "http://127.0.0.1:8000/stats?window_minutes=60"
+```
+
+```json
+{
+  "window_start": "2026-12-01T14:44:57.837101Z",
+  "window_end": "2026-12-01T15:44:57.837101Z",
+  "active_prompt_version": 2,
+  "llm": [
+    {
+      "purpose": "classify",
+      "model": "fake",
+      "calls": 11,
+      "outcomes": {"ok": 11},
+      "error_rate": 0.0,
+      "latency_p50_ms": 0.4,
+      "latency_p95_ms": 1.8,
+      "input_tokens": 1340,
+      "output_tokens": 84
+    }
+  ]
+}
+```
+
+There is one entry per `purpose` (`classify`, `judge`, `propose`, `evaluate`) and model. Every
+retry attempt counts as a call. `outcomes` uses `ok`, `transient_error`, `invalid_output` and
+`permanent_error`.
+
+### `GET /metrics`
+
+Prometheus text format, counted since the process started:
+
+```text
+learnwise_llm_calls_total{model="fake",outcome="ok",purpose="classify"} 11.0
+learnwise_llm_calls_total{model="fake",outcome="ok",purpose="judge"} 11.0
+learnwise_reviews_finished_total{outcome="promoted"} 1.0
+```
+
+| Metric | Labels |
+|---|---|
+| `learnwise_http_requests_total`, `learnwise_http_request_duration_seconds` | method, route, status |
+| `learnwise_llm_calls_total`, `learnwise_llm_call_duration_seconds`, `learnwise_llm_tokens_total` | purpose, model, outcome / direction |
+| `learnwise_reviews_finished_total` | outcome |
+
 ## Configuration
 
 Environment variables (see `src/learnwise/app_host/settings.py`):
@@ -75,11 +303,7 @@ The live Ollama test is opt-in: `LEARNWISE_TEST_OLLAMA=1 uv run pytest tests/int
 
 Every request has an `X-Request-ID`, and every log line is structured JSON carrying the
 request or review id it belongs to. Every LLM call is stored, with its latency, outcome and
-tokens. Endpoints:
-
-- `GET /reviews/{id}/trace`: everything a review did (samples, prompt diff, decision, LLM calls)
-- `GET /metrics`: Prometheus metrics for HTTP traffic, LLM calls and review outcomes
-- `GET /stats`: LLM usage over a time window, from the database
+tokens. The trace, stats and metrics endpoints are described under [API](#api).
 
 See [docs/observability](docs/observability/README.md) for how to trace a request or a review.
 That folder also has an example session log and review trace.
