@@ -16,7 +16,6 @@ from learnwise.application.services import ProcessMessageService
 from learnwise.domain import Category, Classification, PromptStatus, PromptVersion, Sample
 from tests.application.fakes import (
     HANG,
-    InMemoryIdempotencyStore,
     InMemoryPromptRepository,
     InMemorySampleRepository,
     RecordingSleep,
@@ -30,9 +29,9 @@ PROMPT = PromptVersion(
     id=uuid4(),
     version=4,
     instructions="Classify football questions.",
-    parent_version=3,
+    parent_version=None,
     reason="seed",
-    review_id=None,
+    review=None,
     status=PromptStatus.ACTIVE,
     created_at=datetime(2026, 12, 1, tzinfo=UTC),
 )
@@ -43,7 +42,7 @@ def stored_sample(message: str = QUESTION) -> Sample:
         id=uuid4(),
         input=message,
         output=Classification(Category.OTHER),
-        prompt_version=1,
+        prompt_version=PROMPT,
         created_at=datetime(2026, 11, 30, tzinfo=UTC),
     )
 
@@ -58,7 +57,6 @@ class Harness:
     ) -> None:
         self.prompts = InMemoryPromptRepository(prompt)
         self.samples = InMemorySampleRepository()
-        self.idempotency = InMemoryIdempotencyStore(self.samples)
         self.provider = ScriptedProvider(
             outcomes, on_call=(lambda: on_call(self)) if on_call else None
         )
@@ -66,7 +64,6 @@ class Harness:
         self.service = ProcessMessageService(
             self.prompts,
             self.samples,
-            self.idempotency,
             LLMClient(self.provider),
             retry_policy=RetryPolicy(**{"max_attempts": 3, **policy}),
             sleep=self.sleep,
@@ -82,7 +79,7 @@ async def test_classifies_with_active_prompt_and_stores_sample() -> None:
 
     assert sample.input == QUESTION
     assert sample.output == MATCH
-    assert sample.prompt_version == PROMPT.version
+    assert sample.prompt_version == PROMPT
     assert sample.id is not None
     assert sample.created_at.tzinfo is UTC
     [call] = h.provider.calls
@@ -119,7 +116,7 @@ async def test_same_key_with_different_message_conflicts() -> None:
 async def test_concurrent_duplicate_returns_the_sample_stored_first() -> None:
     winner = stored_sample()
     # Simulates another request with the same key finishing during our LLM call.
-    h = Harness([MATCH_REPLY], on_call=lambda h: h.idempotency.put("k1", winner))
+    h = Harness([MATCH_REPLY], on_call=lambda h: h.samples.put(winner, "k1"))
 
     sample = await h.run(key="k1")
 
@@ -129,7 +126,7 @@ async def test_concurrent_duplicate_returns_the_sample_stored_first() -> None:
 
 async def test_concurrent_duplicate_with_different_message_conflicts() -> None:
     h = Harness(
-        [MATCH_REPLY], on_call=lambda h: h.idempotency.put("k1", stored_sample("other question"))
+        [MATCH_REPLY], on_call=lambda h: h.samples.put(stored_sample("other question"), "k1")
     )
 
     with pytest.raises(IdempotencyConflict):

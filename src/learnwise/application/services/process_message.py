@@ -3,7 +3,6 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from learnwise.application.clients.idempotency import IdempotencyStore
 from learnwise.application.clients.llm import (
     LLMClient,
     LlmError,
@@ -23,14 +22,12 @@ class ProcessMessageService:
         self,
         prompts_repository: PromptRepository,
         samples_repository: SampleRepository,
-        idempotency: IdempotencyStore,
         llm_client: LLMClient,
         retry_policy: RetryPolicy = RetryPolicy(),
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._prompts_repository = prompts_repository
         self._samples_repository = samples_repository
-        self._idempotency = idempotency
         self._llm_client = llm_client
         self._retry_policy = retry_policy
         self._sleep = sleep
@@ -42,7 +39,7 @@ class ProcessMessageService:
         the first call instead of processing the message again.
         """
         if idempotency_key is not None:
-            existing = await self._idempotency.find(idempotency_key)
+            existing = await self._samples_repository.find(idempotency_key)
             if existing is not None:
                 return self._replay(existing, message, idempotency_key)
 
@@ -57,14 +54,14 @@ class ProcessMessageService:
             id=uuid4(),
             input=message,
             output=classification,
-            prompt_version=prompt.version,
+            prompt_version=prompt,
             created_at=datetime.now(UTC),
         )
         if idempotency_key is None:
             await self._samples_repository.add(sample)
             return sample
 
-        stored = await self._idempotency.save(idempotency_key, sample)
+        stored = await self._samples_repository.save(sample, idempotency_key)
         if stored.id != sample.id:
             # A concurrent request with the same key stored its sample first.
             return self._replay(stored, message, idempotency_key)

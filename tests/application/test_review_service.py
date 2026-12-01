@@ -8,7 +8,6 @@ from uuid import uuid4
 import pytest
 
 from learnwise.application.clients import LLMClient, LlmPermanentError
-from learnwise.application.errors import ReviewNotFound
 from learnwise.application.retry import RetryPolicy
 from learnwise.application.services import ReviewService, ReviewSettings
 from learnwise.application.services.review_prompts import (
@@ -116,7 +115,7 @@ def make_sample(message: str, created_at: datetime) -> Sample:
         id=uuid4(),
         input=message,
         output=Classification(classify(BASELINE, message)),
-        prompt_version=1,
+        prompt_version=BASELINE_PROMPT,
         created_at=created_at,
     )
 
@@ -128,10 +127,13 @@ def make_prompt(version: int, instructions: str, status: PromptStatus) -> Prompt
         instructions=instructions,
         parent_version=None,
         reason="seed",
-        review_id=None,
+        review=None,
         status=status,
         created_at=T0,
     )
+
+
+BASELINE_PROMPT = make_prompt(1, BASELINE, PromptStatus.ACTIVE)
 
 
 class World:
@@ -145,7 +147,7 @@ class World:
         self.reviews = InMemoryReviewRepository()
         self.samples = InMemorySampleRepository(self.reviews)
         self.prompts = InMemoryPromptRepository(
-            make_prompt(1, BASELINE, PromptStatus.ACTIVE) if active_prompt else None
+            BASELINE_PROMPT if active_prompt else None
         )
         self.provider = ReviewProvider(proposal)
         self.earlier = [make_sample(m, T0 + timedelta(minutes=i)) for i, m in enumerate(earlier)]
@@ -186,7 +188,9 @@ class World:
         service = self.service()
         review = await service.request_review()
         await service.run_pending()
-        return await service.get_review(review.id)
+        stored = await self.reviews.get(review.id)
+        assert stored is not None
+        return stored
 
 
 @pytest.fixture
@@ -213,11 +217,6 @@ async def test_second_request_returns_the_unfinished_review(world: World) -> Non
     assert len(await world.reviews.list_unfinished()) == 1
 
 
-async def test_get_unknown_review() -> None:
-    with pytest.raises(ReviewNotFound):
-        await World().service().get_review(uuid4())
-
-
 # --- outcomes ---------------------------------------------------------------
 
 
@@ -241,8 +240,11 @@ async def test_better_candidate_is_promoted(world: World) -> None:
     # what changed
     candidate = world.prompts.prompts[2]
     assert candidate.status is PromptStatus.ACTIVE
-    assert (candidate.instructions, candidate.parent_version) == (IMPROVED, 1)
-    assert candidate.review_id == review.id
+    assert candidate.instructions == IMPROVED
+    assert candidate.parent_version is not None
+    assert candidate.parent_version.version == 1
+    assert candidate.review is not None
+    assert candidate.review.id == review.id
     assert candidate.reason == "fix team questions"
     assert world.prompts.prompts[1].status is PromptStatus.RETIRED
 

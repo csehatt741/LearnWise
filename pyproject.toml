@@ -5,6 +5,7 @@ description = "LearnWise API"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "aiosqlite>=0.22.1",
     "fastapi[standard]>=0.165.0",
     "pydantic>=2.14.4",
 ]

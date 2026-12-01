@@ -1,7 +1,11 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 from uuid import UUID
+
+if TYPE_CHECKING:  # reviews -> samples -> prompts would be an import cycle
+    from learnwise.domain.model.reviews import Review
 
 
 class PromptStatus(StrEnum):
@@ -19,8 +23,8 @@ class PromptVersion:
     id: UUID
     version: int
     instructions: str
-    parent_version: int | None
+    parent_version: "PromptVersion | None"
     reason: str
-    review_id: UUID | None
+    review: "Review | None"
     status: PromptStatus
     created_at: datetime

@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from learnwise.domain.model.classification import Classification
+from learnwise.domain.model.prompts import PromptVersion
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,5 +13,5 @@ class Sample:
     id: UUID
     input: str
     output: Classification
-    prompt_version: int
+    prompt_version: PromptVersion
     created_at: datetime

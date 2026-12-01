@@ -12,7 +12,6 @@ from learnwise.application.clients.llm import (
     LlmInvalidOutputError,
     LlmTransientError,
 )
-from learnwise.application.errors import ReviewNotFound
 from learnwise.application.retry import RetryPolicy, retry
 from learnwise.application.schemas import (
     ClassificationOutput,
@@ -91,12 +90,6 @@ class ReviewService:
             else:
                 review = Review(id=uuid4(), created_at=datetime.now(UTC))
                 await self._reviews.add(review)
-        return review
-
-    async def get_review(self, review_id: UUID) -> Review:
-        review = await self._reviews.get(review_id)
-        if review is None:
-            raise ReviewNotFound(review_id)
         return review
 
     async def run_pending(self) -> None:
@@ -181,9 +174,9 @@ class ReviewService:
                 id=uuid4(),
                 version=await self._prompts.next_version(),
                 instructions=proposal.instructions,
-                parent_version=baseline.version,
+                parent_version=baseline,
                 reason=proposal.reason,
-                review_id=review.id,
+                review=review,
                 status=PromptStatus.CANDIDATE,
                 created_at=datetime.now(UTC),
             )

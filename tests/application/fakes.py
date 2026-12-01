@@ -71,7 +71,7 @@ class InMemoryPromptRepository:
         return self.prompts.get(version)
 
     async def get_by_review(self, review_id: UUID) -> PromptVersion | None:
-        return next((p for p in self.prompts.values() if p.review_id == review_id), None)
+        return next((p for p in self.prompts.values() if p.review is not None and p.review.id == review_id), None)
 
     async def next_version(self) -> int:
         return max(self.prompts, default=0) + 1
@@ -129,6 +129,7 @@ class InMemorySampleRepository:
     def __init__(self, reviews: InMemoryReviewRepository | None = None) -> None:
         self.samples: list[Sample] = []
         self._reviews = reviews
+        self._by_key: dict[str, Sample] = {}
 
     async def add(self, sample: Sample) -> None:
         self.samples.append(sample)
@@ -139,27 +140,18 @@ class InMemorySampleRepository:
         unreviewed = [s for s in self.samples if s.id not in reviewed]
         return sorted(unreviewed, key=lambda s: s.created_at, reverse=True)[:limit]
 
+    def put(self, sample: Sample, idempotency_key: str) -> None:
+        """Synchronous keyed insert, for simulating a concurrent request that won."""
+        self._by_key[idempotency_key] = sample
+        self.samples.append(sample)
 
-class InMemoryIdempotencyStore:
-    """Stores keyed samples in the shared sample repository, like the real
-    adapter will store them in the same table."""
+    async def find(self, idempotency_key: str) -> Sample | None:
+        return self._by_key.get(idempotency_key)
 
-    def __init__(self, samples: InMemorySampleRepository) -> None:
-        self._samples = samples
-        self._by_key: dict[str, Sample] = {}
-
-    def put(self, key: str, sample: Sample) -> None:
-        """Synchronous insert, for simulating a concurrent request that won."""
-        self._by_key[key] = sample
-        self._samples.samples.append(sample)
-
-    async def find(self, key: str) -> Sample | None:
-        return self._by_key.get(key)
-
-    async def save(self, key: str, sample: Sample) -> Sample:
-        if key not in self._by_key:
-            self.put(key, sample)
-        return self._by_key[key]
+    async def save(self, sample: Sample, idempotency_key: str) -> Sample:
+        if idempotency_key not in self._by_key:
+            self.put(sample, idempotency_key)
+        return self._by_key[idempotency_key]
 
 
 class RecordingSleep:

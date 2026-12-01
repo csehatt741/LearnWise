@@ -9,6 +9,8 @@ from learnwise.domain import (
     DomainError,
     InvalidStateTransition,
     Judgment,
+    PromptStatus,
+    PromptVersion,
     Review,
     ReviewItem,
     ReviewStatus,
@@ -21,8 +23,20 @@ MATCH = Classification(Category.MATCH_RESULT)
 OTHER = Classification(Category.OTHER)
 
 
+PROMPT = PromptVersion(
+    id=uuid4(),
+    version=1,
+    instructions="Classify football questions.",
+    parent_version=None,
+    reason="seed",
+    review=None,
+    status=PromptStatus.ACTIVE,
+    created_at=NOW,
+)
+
+
 def sample(message: str = "Who won the 2024 final?") -> Sample:
-    return Sample(id=uuid4(), input=message, output=OTHER, prompt_version=1, created_at=NOW)
+    return Sample(id=uuid4(), input=message, output=OTHER, prompt_version=PROMPT, created_at=NOW)
 
 
 def running_review() -> Review:
