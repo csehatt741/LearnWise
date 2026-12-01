@@ -12,3 +12,40 @@ dependencies = [
 [build-system]
 requires = ["uv_build>=0.8.2,<0.9"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+# Architecture rules — run with `uv run lint-imports` (also enforced by tests/test_architecture.py)
+[tool.importlinter]
+root_package = "learnwise"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Onion layers: outer layers may depend on inner layers, never the reverse"
+type = "layers"
+layers = [
+    "learnwise.host",
+    "learnwise.infrastructure",
+    "learnwise.application",
+    "learnwise.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and application are framework-free"
+type = "forbidden"
+source_modules = [
+    "learnwise.domain",
+    "learnwise.application",
+]
+forbidden_modules = [
+    "fastapi",
+    "starlette",
+    "uvicorn",
+]
