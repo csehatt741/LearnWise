@@ -9,6 +9,7 @@ from learnwise.domain.model.classification import Category, Classification
 from learnwise.domain.model.prompts import PromptStatus, PromptVersion
 from learnwise.domain.model.reviews import Judgment, Review, ReviewStatus, Verdict
 from learnwise.domain.model.samples import Sample
+from learnwise.domain.repositories import PromptRepository, SampleRepository
 from learnwise.domain.services.prompt_evaluation import PromptEvaluationService
 
 __all__ = [
@@ -18,10 +19,12 @@ __all__ = [
     "InvalidStateTransition",
     "Judgment",
     "PromptEvaluationService",
+    "PromptRepository",
     "PromptStatus",
     "PromptVersion",
     "Review",
     "ReviewStatus",
     "Sample",
+    "SampleRepository",
     "Verdict",
 ]
